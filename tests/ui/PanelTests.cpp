@@ -1,5 +1,7 @@
 #include "content/StarterKit.h"
+#include "engine/Engine.h"
 #include "instruments/Instruments.h"
+#include "instruments/Sampler.h"
 #include "io/Render.h"
 #include "ui/Assets.h"
 #include "ui/ChannelActions.h"
@@ -1643,4 +1645,192 @@ TEST_CASE ("Small scroll movements below the channels move the steps equally in 
     CHECK (std::abs (bar->getCurrentRangeStart() - 50.0) <= 1.0);
     scroll (-0.3f);
     CHECK (std::abs (bar->getCurrentRangeStart() - 20.0) <= 1.0);
+}
+
+TEST_CASE ("Notes played with the on-screen keys are recorded", "[ui][recording]")
+{
+    UiFixture ui;
+    RecordingOptions options;
+    options.countInBars = 0;
+    ui.context.recording.setOptions (options);
+    const Channel channel = ui.project->getChannels().front();
+    Pattern pattern = ui.context.getSelectedPattern();
+    pattern.getNoteList (channel.getId(), true, nullptr).clear (nullptr);
+    const auto getNotes = [&] { return pattern.getNoteList (channel.getId(), true, nullptr).getNotes(); };
+
+    ui.context.performNote (channel.getId(), 62, 0.8f, true);
+    ui.context.performNote (channel.getId(), 62, 0.0f, false);
+    CHECK (getNotes().empty());
+
+    ui.context.toggleRecording();
+    ui.context.togglePlay();
+    ui.context.playNote (channel.getId(), 50, 0.8f, true);
+    ui.context.playNote (channel.getId(), 50, 0.0f, false);
+    ui.context.performNote (channel.getId(), 64, 0.8f, true);
+    juce::Thread::sleep (30);
+    ui.context.performNote (channel.getId(), 64, 0.0f, false);
+    REQUIRE (getNotes().size() == 1);
+    CHECK (getNotes().front().getKey() == 64);
+
+    ui.context.performNote (channel.getId(), 67, 0.8f, true);
+    juce::Thread::sleep (30);
+    ui.context.togglePlay();
+    CHECK (getNotes().size() == 2);
+    CHECK (ui.project->getUndoManager().undo());
+    CHECK (getNotes().empty());
+}
+
+TEST_CASE ("Notes played just before the count-in ends are kept", "[ui][recording]")
+{
+    UiFixture ui;
+    const Channel channel = ui.project->getChannels().front();
+    Pattern pattern = ui.context.getSelectedPattern();
+    pattern.getNoteList (channel.getId(), true, nullptr).clear (nullptr);
+    const auto getNotes = [&] { return pattern.getNoteList (channel.getId(), true, nullptr).getNotes(); };
+    ui.project->setBpm (240.0, nullptr);
+    ui.context.toggleRecording();
+    ui.context.togglePlay();
+    REQUIRE (ui.context.recording.isCountingIn());
+
+    SECTION ("half a beat before the start")
+    {
+        ui.context.recording.keyboardNote (channel.getId(), 60, 0.5f, true, juce::Time::getMillisecondCounter());
+        juce::Thread::sleep (20);
+        ui.context.recording.finishCountIn();
+        REQUIRE (ui.engine->getTransportState().playing);
+        juce::Thread::sleep (20);
+        ui.context.recording.keyboardNote (channel.getId(), 60, 0.0f, false, juce::Time::getMillisecondCounter());
+        REQUIRE (getNotes().size() == 1);
+        CHECK (getNotes().front().getStart() == 0);
+    }
+    SECTION ("pressed and released before the start")
+    {
+        ui.context.performNote (channel.getId(), 60, 0.5f, true);
+        juce::Thread::sleep (20);
+        ui.context.performNote (channel.getId(), 60, 0.0f, false);
+        CHECK (getNotes().empty());
+        ui.context.recording.finishCountIn();
+        REQUIRE (getNotes().size() == 1);
+        CHECK (getNotes().front().getStart() == 0);
+    }
+    SECTION ("much too early")
+    {
+        ui.context.recording.keyboardNote (channel.getId(), 60, 0.5f, true, juce::Time::getMillisecondCounter());
+        juce::Thread::sleep (200);
+        ui.context.recording.finishCountIn();
+        ui.context.recording.keyboardNote (channel.getId(), 60, 0.0f, false, juce::Time::getMillisecondCounter());
+        CHECK (getNotes().empty());
+    }
+    SECTION ("the engine records keyboard notes after the start itself")
+    {
+        ui.context.recording.finishCountIn();
+        juce::Thread::sleep (5);
+        ui.context.recording.keyboardNote (channel.getId(), 60, 0.5f, true, juce::Time::getMillisecondCounter());
+        ui.context.recording.keyboardNote (channel.getId(), 60, 0.0f, false, juce::Time::getMillisecondCounter());
+        CHECK (getNotes().empty());
+    }
+}
+
+TEST_CASE ("A previewed sound can be stopped", "[ui][browser]")
+{
+    UiFixture ui;
+    ui.context.stopSound();
+    CHECK_FALSE (ui.context.isSoundStarted());
+    ui.context.playSound (juce::File());
+    CHECK (ui.context.isSoundStarted());
+    ui.context.stopSound();
+    CHECK_FALSE (ui.context.isSoundStarted());
+}
+
+TEST_CASE ("A sound in the playlist stops with its clip, in the rack it plays to the end", "[ui][browser]")
+{
+    const juce::TemporaryFile file (".wav");
+    {
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::OutputStream> stream = file.getFile().createOutputStream();
+        const std::unique_ptr<juce::AudioFormatWriter> writer = format.createWriterFor (
+            stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (1).withBitsPerSample (16));
+        REQUIRE (writer != nullptr);
+        juce::AudioBuffer<float> audio (1, 44100);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            audio.setSample (0, i, 0.5f * std::sin (static_cast<float> (i) * 0.06f));
+        }
+        writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+    }
+
+    UiFixture ui;
+    const Asset asset{Asset::Kind::Sound, file.getFile().getFullPathName(), "Long"};
+    const Clip clip = addAssetClip (ui.context, asset, 6, 0, nullptr);
+    REQUIRE (clip.isValid());
+    const Channel inPlaylist = ui.project->getChannels().back();
+    const Channel inRack = addAssetChannel (ui.context, asset, nullptr);
+    CHECK (inPlaylist.getProcessorState() == Sampler::createState (file.getFile(), false));
+    CHECK (inRack.getProcessorState() == Sampler::createState (file.getFile(), true));
+    CHECK (inPlaylist.getProcessorState() != inRack.getProcessorState());
+
+    const size_t channels = ui.project->getChannels().size();
+    addAssetClip (ui.context, asset, 7, 0, nullptr);
+    CHECK (ui.project->getChannels().size() == channels);
+}
+
+TEST_CASE ("Shortening a sound and moving the playhead both stop it", "[ui][browser]")
+{
+    const juce::TemporaryFile file (".wav");
+    {
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::OutputStream> stream = file.getFile().createOutputStream();
+        const std::unique_ptr<juce::AudioFormatWriter> writer = format.createWriterFor (
+            stream, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (16));
+        REQUIRE (writer != nullptr);
+        juce::AudioBuffer<float> audio (1, 48000 * 4);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            audio.setSample (0, i, 0.5f * std::sin (static_cast<float> (i) * 0.06f));
+        }
+        writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+    }
+
+    registerCoreBuiltins();
+    registerInstrumentBuiltins();
+    const std::unique_ptr<Project> project = Project::createDefault();
+    project->setBpm (60.0, nullptr);
+    EngineOptions options;
+    options.openAudioDevice = false;
+    Engine engine (project->getState(), project->getUndoManager(), options);
+    UiContext context (*project, engine);
+    const Asset asset{Asset::Kind::Sound, file.getFile().getFullPathName(), "Long"};
+    Clip clip = addAssetClip (context, asset, 0, 0, nullptr);
+    const Pattern silence = project->addPattern ("Silence", nullptr);
+    project->addClip ("pattern", silence.getId(), 1, 0, kPpq * 64, nullptr);
+    engine.setPlayMode (PlayMode::Song);
+
+    SECTION ("the clip ends after one second")
+    {
+        clip.setLength (kPpq, nullptr);
+        engine.rebuildNow();
+        engine.play();
+        juce::AudioBuffer<float> playing (2, 43200);
+        engine.renderOffline (playing);
+        CHECK (playing.getRMSLevel (0, 24000, 12000) > 0.01f);
+        juce::AudioBuffer<float> release (2, 9600);
+        engine.renderOffline (release);
+        juce::AudioBuffer<float> after (2, 24000);
+        engine.renderOffline (after);
+        CHECK (after.getMagnitude (0, 24000) < 0.0001f);
+    }
+    SECTION ("the playhead moves past the clip")
+    {
+        engine.rebuildNow();
+        engine.play();
+        juce::AudioBuffer<float> playing (2, 48000);
+        engine.renderOffline (playing);
+        CHECK (playing.getRMSLevel (0, 24000, 12000) > 0.01f);
+        engine.setPositionTicks (kPpq * 16);
+        juce::AudioBuffer<float> release (2, 9600);
+        engine.renderOffline (release);
+        juce::AudioBuffer<float> after (2, 24000);
+        engine.renderOffline (after);
+        CHECK (after.getMagnitude (0, 24000) < 0.0001f);
+    }
 }
