@@ -20,6 +20,7 @@ add_executable(syntra-tests
     ui/LookAndFeelTests.cpp
     ui/MetronomeTests.cpp
     ui/PanelTests.cpp
+    ui/PluginTests.cpp
     ui/StartPageTests.cpp
     fx/EffectsTests.cpp
     hosting/HostingTests.cpp)
