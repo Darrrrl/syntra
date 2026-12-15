@@ -75,6 +75,11 @@ private:
     juce::AudioParameterInt* asInt = nullptr;
 };
 
+inline constexpr int kNoteElapsedController = 102;
+inline constexpr int kNoteContinuesController = 105;
+inline constexpr int kNoteSpeedController = 106;
+inline constexpr double kNoteSpeedSteps = 262144.0;
+
 class BuiltinProcessor : public juce::AudioProcessor
 {
 public:
@@ -86,6 +91,8 @@ public:
     juce::AudioProcessorValueTreeState& getParameterState() noexcept { return apvts; }
     /** Look parameters up once (constructor); never by name on the audio thread. */
     ParamRef paramRef (const juce::String& id) const;
+
+    virtual bool canStartInsideNote() const noexcept { return false; }
 
     /** Default buses: instruments = stereo out; effects = stereo in/out; MIDI FX = no audio. */
     static BusesProperties defaultBuses (ProcessorKind);
