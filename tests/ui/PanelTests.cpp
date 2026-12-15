@@ -2390,3 +2390,37 @@ TEST_CASE ("Dragging down the playlist mutes every track on the way in one step"
     CHECK_FALSE (tracks[0].isMuted());
     CHECK_FALSE (tracks[2].isMuted());
 }
+
+TEST_CASE ("Beside a black key the piano roll plays the white keys", "[ui][pianoroll]")
+{
+    UiFixture ui;
+    const juce::String channel = ui.context.getSelectedChannel().getId();
+    PianoRoll roll (ui.context);
+    roll.setSize (640, 460);
+    roll.setVisible (true);
+    const auto getKeyAt = [&] (int x, int y)
+    {
+        juce::Component* target = roll.getComponentAt (x, y);
+        const juce::Point<float> local = target->getLocalPoint (&roll, juce::Point<int> (x, y)).toFloat();
+        target->mouseDown (makeEvent (*target, local, local, kLeft));
+        int pressed = -1;
+        for (int key = 0; key < 128; ++key)
+        {
+            pressed = ui.context.isNoteDown (channel, key) ? key : pressed;
+        }
+        target->mouseUp (makeEvent (*target, local, local, kLeft));
+        return pressed;
+    };
+
+    int numBlack = 0;
+    for (int y = 80; y < 300; ++y)
+    {
+        const int left = getKeyAt (10, y);
+        const int right = getKeyAt (55, y);
+        REQUIRE (left >= 0);
+        CHECK_FALSE (juce::MidiMessage::isMidiNoteBlack (right));
+        CHECK (std::abs (left - right) == (juce::MidiMessage::isMidiNoteBlack (left) ? 1 : 0));
+        numBlack += juce::MidiMessage::isMidiNoteBlack (left) ? 1 : 0;
+    }
+    CHECK (numBlack > 50);
+}
