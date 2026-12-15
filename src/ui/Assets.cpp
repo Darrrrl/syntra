@@ -211,19 +211,19 @@ Clip addAssetClip (UiContext& context, const Asset& asset, int track, juce::int6
     return context.project.addClip ("pattern", pattern.getId(), track, start, pattern.getLengthTicks(), undo);
 }
 
-bool addAssetEffect (MixerInsert insert, int slot, const Asset& asset, juce::UndoManager* undo)
+int addAssetEffect (MixerInsert insert, int slot, const Asset& asset, juce::UndoManager* undo)
 {
     if (!insert.isValid() || asset.kind != Asset::Kind::Effect)
-        return false;
+        return -1;
 
     for (int i = 0; i < MixerInsert::kNumSlots && slot < 0; ++i)
     {
         slot = insert.getSlot (i).isValid() ? slot : i;
     }
     if (slot < 0)
-        return false;
+        return -1;
 
     insert.setSlotProcessor (slot, asset.value, undo);
-    return true;
+    return slot;
 }
 } // namespace syntra

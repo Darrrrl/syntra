@@ -12,7 +12,6 @@
 - PR #17: `Synth` instrument (`builtin:synth`) with presets; `InstrumentPanel` (F8) with hand-made sections for synth and sampler and a generic fallback for other built-ins; parameter edits are undoable through `changeProcessorState`. Sampler and synth follow per-note pan and pitch bend on MIDI channels 2 to 16 (issue #9). Channel 1 bends by 2 semitones, for keyboards.
 - PR #17: settings window (General, Audio, Graphics), metronome that also ticks while stopped, loop sections in the playlist and piano roll, copy/paste/Ctrl+B in the rack, piano roll and playlist, selected panel decides the play mode, MIDI keyboards play the selected channel and light up the on-screen keys.
 
-## In progress
 - `b/recording-and-slides`: recording options (count-in, metronome, other channels, timing correction, replace), pause, configurable space bar, shortcuts for all transport buttons, scale highlighting, slide notes, panning with the middle mouse button, views stay on the loop, single-step selection in the rack, project folder setting (default `Music/SYNTRA`).
 - `b/start-page`: start page with new/open tiles, favorites, recent songs and covers (`StartPage`, `ProjectLibrary`); cover image stored as `COVER` inside `UI_STATE` (`CoverImage`, 320 px JPEG); several songs in tabs (`SongTabs`), each with its own project, engine, layout and undocked windows. Only the selected song holds the audio device and MIDI inputs. The MCP host serves the selected song, or the last one while the start page is open; `replaceProject` opens a new tab.
 - Same branch: tabs sit between the menu bar and the toolbar and can be dragged to reorder; the start page has the same menu bar; Help > About (`AboutView`, the icon is a placeholder).
@@ -27,10 +26,14 @@
 - `b/audio-clips` (issue #27): real audio clips. Engine: `AudioSources` reads and stretches files in the background, `AudioClips` mixes them into their insert. UI: sounds dropped on the playlist are audio clips with a waveform (`Waveforms`); the Stretch button (Shift+M) or holding Shift makes both clip edges change the speed, also for pattern clips; a double click opens `ClipProperties`; the arrow in a clip's title opens its menu (`ClipActions`). Modes: resample, stretch, transient (drums), speech. Samplers continue a moved note instead of restarting it. In a pattern clip with a changed speed, samplers also play their sound at that speed. "Match BPM" in the browser (setting `matchesTempo`) stretches dropped sounds to the song's tempo (`TempoDetection`). The rack's pattern name can be renamed with a double click. The arrow next to Stretch (`StretchSettings`, settings `stretchSounds` and `stretchPatterns`) chooses the modes used when stretching at an edge. Pattern clips have the same modes plus `notes`; samplers get stretched copies of their sound through `prepareNoteStretches`.
 - Same branch: notes under the playhead start when a clip or track is unmuted, and samplers also start inside a note after a seek (`Renderer::startNotesInside`). Audio clips have fades and a volume handle, shown on hover. Silence at the start and end of dropped sounds is trimmed without changing the file. Tracks can be selected and renamed. Sounds and `.snt` files can be dropped from the file manager.
 - Same branch: volume and fades also work on pattern clips (`compileClipLevels`, `Renderer::applyClipLevels`): they act on the output of the channels the pattern plays. If two clips play the same channel at once, the louder level wins. Double click opens a window for clips and patterns (`ClipProperties`, `PatternProperties`), `makeClipsUnique` copies a pattern or automation. `VelocityLfo` draws a wave through note velocities, the velocity area can be resized. `ToggleSweep` sets a row of buttons by dragging across them.
+- PRs #25 to #32 and #34 (start page, recording, audio clips, piano keys) are merged or on their way; the entries above describe them.
+
+## In progress
+- `b/effect-windows` (issue #16): a click on a used mixer slot opens the effect (`EffectWindows`, `EffectEditor`), a right click shows the menu. `EffectDisplays` draws each effect (draggable curve for EQ and filter, gain reduction for compressor and limiter, echoes, waves). `EffectSpecs` holds the sections, hints and presets. The knob controls moved from `InstrumentPanel` to `ParameterControls` (`ParameterHost`, `ParameterSections`) and poll their values, so they follow automation. "Reacts to" adds a sidechain route. `changeProcessorState` also takes a mixer slot (`ProcessorPlace`).
 
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
-- UI still missing: automation curve editing, routing and sends, plugin manager.
+- UI still missing: automation curve editing, sends, plugin windows and scanning (issue #23), recording settings (issue #41).
 - A content installer that unpacks downloaded packs into `SYNTRA/Sounds`.
 
 ## Known issues
@@ -45,5 +48,4 @@
 - Odin 2 and Monique are published under moving release tags. If upstream replaces a file, `fetch` fails with a 404 or a checksum mismatch.
 - Not every upstream archive contains its license text, so the installer has to add it.
 - Windows `.exe` installers were only checked for size and checksum, their contents were not inspected.
-- A sound dropped on the playlist becomes a sampler channel plus a one-note pattern, because the engine has no audio clips yet.
 - `changeProcessorState` still updates the running processor itself. Since PR #8 the engine does that too, so it can be simplified.

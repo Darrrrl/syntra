@@ -79,7 +79,12 @@ namespace
 } // namespace
 
 MainComponent::MainComponent (Project& project, EngineFacade& engine)
-    : context (project, engine), menuBar (this), toolbar (context), workspace (context), tooltips (this, 600)
+    : context (project, engine)
+    , menuBar (this)
+    , toolbar (context)
+    , workspace (context)
+    , effectWindows (context, *this)
+    , tooltips (this, 600)
 {
     workspace.addPanel (PanelId::Browser, TRANS ("Browser"), Icon::Browser, std::make_unique<BrowserPanel> (context));
     workspace.addPanel (PanelId::ChannelRack, TRANS ("Channel rack"), Icon::ChannelRack, std::make_unique<ChannelRack> (context));
@@ -94,6 +99,9 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
     { juce::NullCheckedInvocation::invoke (fileActions.showMessage, options, std::move (onResult)); };
     workspace.onPanelPressed = [this] { juce::NullCheckedInvocation::invoke (onActivated); };
     workspace.onLayoutChanged = [this] { updatePanelButtons(); };
+    effectWindows.onKeyPressed = [this] (const juce::KeyPress& key) { return keyPressed (key); };
+    effectWindows.onKeyStateChanged = [this] (bool isKeyDown) { return keyStateChanged (isKeyDown); };
+    context.openEffect = [this] (int insert, int slot) { effectWindows.open (insert, slot); };
     context.showPanel = [this] (PanelId id) { workspace.showPanel (id); };
     toolbar.onTogglePanel = [this] (PanelId id) { workspace.togglePanel (id); };
 

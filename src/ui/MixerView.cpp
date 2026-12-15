@@ -80,7 +80,11 @@ public:
         if (asset.has_value())
         {
             context.selectInsert (index);
-            addAssetEffect (getInsert(), -1, *asset, context.beginEdit (TRANS ("Add effect")));
+            const int slot = addAssetEffect (getInsert(), -1, *asset, context.beginEdit (TRANS ("Add effect")));
+            if (slot >= 0)
+            {
+                juce::NullCheckedInvocation::invoke (context.openEffect, index, slot);
+            }
         }
     }
 
@@ -230,7 +234,7 @@ public:
         {
             const juce::Rectangle<int> row = owner.getLocalArea (this, getSlotBounds (i).reduced (0, 2));
             const bool used = getInsert().isValid() && getInsert().getSlot (i).isValid();
-            targets.push_back ({this, used ? row.withTrimmedRight (kBypassWidth) : row, [this, i] { showMenu (i); }, {}, {}});
+            targets.push_back ({this, used ? row.withTrimmedRight (kBypassWidth) : row, [this, i] { open (i); }, {}, {}});
             if (used)
             {
                 targets.back().remove = [this, i] { removeEffect (i); };
@@ -258,7 +262,12 @@ public:
         setHovered (-1);
         if (asset.has_value())
         {
-            addAssetEffect (getInsert(), getSlotAt (details.localPosition), *asset, context.beginEdit (TRANS ("Add effect")));
+            const int slot =
+                addAssetEffect (getInsert(), getSlotAt (details.localPosition), *asset, context.beginEdit (TRANS ("Add effect")));
+            if (slot >= 0)
+            {
+                open (slot);
+            }
         }
     }
 
@@ -276,7 +285,13 @@ public:
             return;
         }
 
-        showMenu (index);
+        if (event.mods.isPopupMenu())
+        {
+            showMenu (index);
+            return;
+        }
+
+        open (index);
     }
 
     void mouseDrag (const juce::MouseEvent& event) override
@@ -311,8 +326,13 @@ private:
         if (!insert.isValid() || insert.getIndex() == 0)
             return -1;
 
-        const std::vector<Route> routes = insert.getRoutes();
-        return routes.empty() ? 0 : routes.front().getTargetInsert();
+        for (const Route& route : insert.getRoutes())
+        {
+            if (!route.isSidechain())
+                return route.getTargetInsert();
+        }
+
+        return 0;
     }
 
     juce::Rectangle<int> getSlotBounds (int index) const { return {4, kSlotHeight + 4 + index * kSlotHeight, getWidth() - 8, kSlotHeight}; }
@@ -355,6 +375,17 @@ private:
         g.fillEllipse (led);
     }
 
+    void open (int index)
+    {
+        if (!getInsert().getSlot (index).isValid())
+        {
+            showMenu (index);
+            return;
+        }
+
+        juce::NullCheckedInvocation::invoke (context.openEffect, context.getSelectedInsert(), index);
+    }
+
     void removeEffect (int index)
     {
         deletions.add ([this, index] { return getSlotBounds (index).toFloat(); });
@@ -365,38 +396,58 @@ private:
     {
         const juce::Component::SafePointer<SlotRack> self (this);
         const int insertIndex = context.getSelectedInsert();
-        juce::PopupMenu menu;
+        const Slot current = getInsert().getSlot (index);
+        juce::PopupMenu effects;
         for (const BuiltinInfo& info : getBuiltins())
         {
             if (info.kind != ProcessorKind::Effect)
                 continue;
 
-            menu.addItem (
-                info.displayName,
+            effects.addItem (
+                info.displayName, true, current.isValid() && builtinTypeIdFrom (current.getProcessorType()) == info.typeId,
                 [self, insertIndex, index, type = makeBuiltinProcessorType (info.typeId)]
                 {
                     if (self != nullptr)
                     {
                         UiContext& target = self->context;
+                        if (target.project.getInsert (insertIndex).getSlot (index).getProcessorType() == type)
+                        {
+                            self->open (index);
+                            return;
+                        }
+
                         target.project.getInsert (insertIndex).setSlotProcessor (index, type, target.beginEdit (TRANS ("Add effect")));
+                        juce::NullCheckedInvocation::invoke (target.openEffect, insertIndex, index);
                     }
                 });
         }
-        if (menu.getNumItems() == 0)
+        if (effects.getNumItems() == 0)
         {
-            menu.addItem (TRANS ("No effects available yet"), false, false, nullptr);
+            effects.addItem (TRANS ("No effects available yet"), false, false, nullptr);
         }
-        if (getInsert().getSlot (index).isValid())
+
+        juce::PopupMenu menu;
+        if (!current.isValid())
         {
+            menu = effects;
+        }
+        else
+        {
+            const auto call = [self, index] (void (SlotRack::*action) (int))
+            {
+                return [self, index, action]
+                {
+                    if (self != nullptr)
+                    {
+                        (self.getComponent()->*action) (index);
+                    }
+                };
+            };
+            menu.addItem (TRANS ("Open effect"), call (&SlotRack::open));
+            menu.addItem (TRANS ("Switched on"), true, !current.isBypassed(), call (&SlotRack::toggleBypass));
+            menu.addSubMenu (TRANS ("Replace with"), effects);
             menu.addSeparator();
-            menu.addItem (TRANS ("Remove effect"),
-                          [self, index]
-                          {
-                              if (self != nullptr)
-                              {
-                                  self->removeEffect (index);
-                              }
-                          });
+            menu.addItem (TRANS ("Remove effect"), call (&SlotRack::removeEffect));
         }
 
         const juce::Rectangle<int> area = localAreaToGlobal (getSlotBounds (index));

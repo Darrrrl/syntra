@@ -75,8 +75,13 @@ namespace
 
     void addToMixer (UiContext& context, const Asset& asset)
     {
-        addAssetEffect (context.project.getInsert (context.getSelectedInsert()), -1, asset, context.beginEdit (TRANS ("Add effect")));
+        const int insert = context.getSelectedInsert();
+        const int slot = addAssetEffect (context.project.getInsert (insert), -1, asset, context.beginEdit (TRANS ("Add effect")));
         juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::Mixer);
+        if (slot >= 0)
+        {
+            juce::NullCheckedInvocation::invoke (context.openEffect, insert, slot);
+        }
     }
 
     class FileItem final : public BrowserItem
