@@ -80,7 +80,12 @@ add_library(syntra-ui STATIC
     ui/MixerView.cpp
     ui/NoteThumbnail.cpp
     ui/ObjectActions.cpp
+    ui/EffectDisplays.cpp
+    ui/EffectSpecs.cpp
+    ui/EffectEditor.cpp
+    ui/EffectWindows.cpp
     ui/PanGesture.cpp
+    ui/ParameterControls.cpp
     ui/PatternProperties.cpp
     ui/PianoRoll.cpp
     ui/ToggleSweep.cpp

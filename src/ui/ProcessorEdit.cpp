@@ -7,17 +7,16 @@ namespace
     class ProcessorStateAction final : public juce::UndoableAction
     {
     public:
-        ProcessorStateAction (Project& p, EngineFacade& e, juce::String id, juce::String oldState, juce::String newState)
-            : project (p), engine (e), channelId (std::move (id)), before (std::move (oldState)), after (std::move (newState))
+        ProcessorStateAction (Project& p, EngineFacade& e, ProcessorPlace location, juce::String oldState, juce::String newState)
+            : project (p), engine (e), place (std::move (location)), before (std::move (oldState)), after (std::move (newState))
         {
         }
 
         bool perform() override
         {
-            Channel channel = project.findChannel (channelId);
-            if (channel.isValid() && channel.getProcessorState().isEmpty())
+            if (getState().isEmpty())
             {
-                channel.setProcessorState (before, nullptr);
+                setState (before);
             }
             return apply (after);
         }
@@ -26,14 +25,44 @@ namespace
         int getSizeInUnits() override { return juce::jmax (1, (before.length() + after.length()) / 256); }
 
     private:
+        bool isInSlot() const { return place.insert >= 0; }
+        Slot getSlot() const { return project.getInsert (place.insert).getSlot (place.slot); }
+
+        bool exists() const
+        {
+            return isInSlot() ? project.getInsert (place.insert).isValid() && getSlot().isValid()
+                              : project.findChannel (place.channelId).isValid();
+        }
+
+        juce::String getState() const
+        {
+            if (!exists())
+                return {};
+
+            return isInSlot() ? getSlot().getProcessorState() : project.findChannel (place.channelId).getProcessorState();
+        }
+
+        void setState (const juce::String& state)
+        {
+            if (!exists())
+                return;
+            if (isInSlot())
+            {
+                getSlot().setProcessorState (state, nullptr);
+                return;
+            }
+
+            project.findChannel (place.channelId).setProcessorState (state, nullptr);
+        }
+
         bool apply (const juce::String& state)
         {
-            Channel channel = project.findChannel (channelId);
-            if (!channel.isValid())
+            if (!exists())
                 return true;
 
-            channel.setProcessorState (state, nullptr);
-            juce::AudioProcessor* processor = engine.getChannelProcessor (channelId);
+            setState (state);
+            juce::AudioProcessor* processor =
+                isInSlot() ? engine.getSlotProcessor (place.insert, place.slot) : engine.getChannelProcessor (place.channelId);
             if (processor != nullptr && encodeProcessorState (*processor) != state)
             {
                 restoreProcessorState (*processor, state);
@@ -43,7 +72,7 @@ namespace
 
         Project& project;
         EngineFacade& engine;
-        juce::String channelId;
+        ProcessorPlace place;
         juce::String before;
         juce::String after;
     };
@@ -54,11 +83,17 @@ namespace
 void changeProcessorState (UiContext& context, const juce::String& channelId, const juce::String& before, const juce::String& after,
                            juce::UndoManager* undo)
 {
+    changeProcessorState (context, ProcessorPlace{channelId}, before, after, undo);
+}
+
+void changeProcessorState (UiContext& context, const ProcessorPlace& place, const juce::String& before, const juce::String& after,
+                           juce::UndoManager* undo)
+{
     if (before == after)
         return;
 
     std::unique_ptr<ProcessorStateAction> action =
-        std::make_unique<ProcessorStateAction> (context.project, context.engine, channelId, before, after);
+        std::make_unique<ProcessorStateAction> (context.project, context.engine, place, before, after);
     if (undo == nullptr)
     {
         action->perform();
@@ -80,7 +115,9 @@ juce::String formatParameter (const juce::RangedAudioParameter& parameter, float
         return value >= 1000.0f ? juce::String (value / 1000.0f, 2) + " kHz" : juce::String (value, value < 100.0f ? 2 : 0) + " Hz";
     if (unit == "ms")
         return value >= 1000.0f ? juce::String (value / 1000.0f, 2) + " s" : juce::String (value, value < 10.0f ? 1 : 0) + " ms";
-    if (unit.isEmpty() && range.interval < 1.0f)
+    if (unit == ":1" || unit == "x")
+        return juce::String (value, 1) + unit;
+    if (unit.isEmpty() && range.interval < 1.0f && range.end <= 2.0f)
         return formatPercent (value);
 
     const bool whole = range.interval >= 1.0f || unit == "ct";

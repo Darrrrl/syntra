@@ -2,6 +2,7 @@
 
 #include "mcp/ToolRegistry.h"
 #include "ui/BrowserPanel.h"
+#include "ui/EffectWindows.h"
 #include "ui/Preferences.h"
 #include "ui/SongTabs.h"
 #include "ui/Toolbar.h"
@@ -41,7 +42,11 @@ public:
 
     std::function<void()> onActivated;
     void setSongTabs (SongTabs& tabs);
-    void setFloatingHidden (bool shouldHide) { workspace.setFloatingHidden (shouldHide); }
+    void setFloatingHidden (bool shouldHide)
+    {
+        workspace.setFloatingHidden (shouldHide);
+        effectWindows.setHidden (shouldHide);
+    }
     struct Clipboard
     {
         juce::ValueTree channelNotes;
@@ -54,7 +59,11 @@ public:
     void resume();
     void suspend();
 
-    void setDialogOpen (bool isOpen) { workspace.setDialogOpen (isOpen); }
+    void setDialogOpen (bool isOpen)
+    {
+        workspace.setDialogOpen (isOpen);
+        effectWindows.setDialogOpen (isOpen);
+    }
 
     juce::Image screenshot (const juce::String& panel) override;
     void showPanel (const juce::String& panel) override;
@@ -83,6 +92,7 @@ private:
     juce::MenuBarComponent menuBar;
     Toolbar toolbar;
     Workspace workspace;
+    EffectWindows effectWindows;
     juce::Component::SafePointer<SongTabs> songTabs;
     juce::TooltipWindow tooltips;
     std::map<int, juce::String> heldKeys;

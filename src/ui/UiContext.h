@@ -98,6 +98,7 @@ public:
     Project& project;
     EngineFacade& engine;
     std::function<void (PanelId)> showPanel;
+    std::function<void (int insert, int slot)> openEffect;
     std::function<void (const juce::MessageBoxOptions&, std::function<void (int)>)> showMessage;
     juce::ValueTree noteClipboard;
     juce::ValueTree stepBlock;

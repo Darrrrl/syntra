@@ -37,5 +37,5 @@ juce::int64 getSoundLength (UiContext& context, const juce::File& file);
 Channel addAssetChannel (UiContext& context, const Asset& asset, juce::UndoManager* undo);
 void replaceChannelAsset (UiContext& context, Channel channel, const Asset& asset, juce::UndoManager* undo);
 Clip addAssetClip (UiContext& context, const Asset& asset, int track, juce::int64 start, juce::UndoManager* undo);
-bool addAssetEffect (MixerInsert insert, int slot, const Asset& asset, juce::UndoManager* undo);
+int addAssetEffect (MixerInsert insert, int slot, const Asset& asset, juce::UndoManager* undo);
 } // namespace syntra
