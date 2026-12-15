@@ -35,11 +35,13 @@ TEST_CASE ("Engine plays a model channel and follows model changes", "[engine]")
 
     ch.setMuted (true, nullptr);
     engine.rebuildNow();
+    renderPeak (engine, 512); // gain changes glide over one block
     CHECK (renderPeak (engine, 4096) == 0.0f);
 
     ch.setMuted (false, nullptr);
     project->setMasterVolume (0.0f, nullptr);
     engine.rebuildNow();
+    renderPeak (engine, 512);
     CHECK (renderPeak (engine, 4096) == 0.0f);
 }
 
@@ -269,4 +271,236 @@ TEST_CASE ("File preview plays at the device rate and can be stopped", "[engine]
     engine.previewFile (juce::File ("/does/not/exist.wav")); // ignored
     CHECK (renderPeak (engine, 1000) == 0.0f);
     file.deleteFile();
+}
+
+TEST_CASE ("MIDI keyboard input plays the selected channel", "[engine][midi]")
+{
+    registerCoreBuiltins();
+    auto project = Project::createDefault();
+    auto a = project->addChannel ("A", "builtin:testtone", nullptr);
+    auto b = project->addChannel ("B", "builtin:testtone", nullptr);
+    b.setMixerInsert (2, nullptr);
+    Engine engine (project->getState(), project->getUndoManager(), offline());
+    renderPeak (engine, 64);
+
+    engine.receiveMidi (juce::MidiMessage::noteOn (1, 69, 1.0f)); // no selection -> first channel (A, master)
+    renderPeak (engine, 2400);
+    engine.getInsertMeter (2);
+    CHECK (renderPeak (engine, 2400) > 0.05f);
+    CHECK (engine.getInsertMeter (2).peakL == 0.0f);
+    engine.receiveMidi (juce::MidiMessage::noteOff (1, 69));
+    renderPeak (engine, 48000);
+
+    project->setSelectedChannel (b.getId());
+    engine.rebuildNow();
+    engine.receiveMidi (juce::MidiMessage::noteOn (1, 69, 1.0f));
+    renderPeak (engine, 2400);
+    CHECK (engine.getInsertMeter (2).peakL > 0.05f); // channel B (insert 2) plays now
+
+    engine.receiveMidi (juce::MidiMessage (0xf8)); // MIDI clock is ignored
+    juce::ignoreUnused (a);
+}
+
+namespace
+{
+struct RecordingFixture
+{
+    std::unique_ptr<Project> project = []
+    {
+        registerCoreBuiltins();
+        auto p = Project::createDefault();
+        p->setBpm (120.0, nullptr);                            // 1920 ticks per second, 40 samples per tick at 48 kHz... (25 samples/tick)
+        p->getCurrentPattern().setLengthTicks (1920, nullptr); // 1 s loop
+        return p;
+    }();
+    Channel channel = project->addChannel ("Keys", "builtin:testtone", nullptr);
+    Engine engine{project->getState(), project->getUndoManager(), offline()};
+
+    void render (double seconds)
+    {
+        juce::AudioBuffer<float> out (2, (int) (seconds * 48000.0));
+        engine.renderOffline (out);
+    }
+
+    std::vector<Note> notes() { return project->getCurrentPattern().getNoteList (channel.getId(), true, nullptr).getNotes(); }
+};
+} // namespace
+
+TEST_CASE ("Recording turns keyboard notes into pattern notes", "[engine][midi][record]")
+{
+    RecordingFixture f;
+    f.render (0.01);
+    f.engine.setRecordArmed (true);
+    f.engine.play();
+    f.render (0.25);
+    f.engine.receiveMidi (juce::MidiMessage::noteOn (1, 60, 0.5f));
+    f.render (0.25);
+    f.engine.receiveMidi (juce::MidiMessage::noteOff (1, 60));
+    f.render (0.01);
+    f.engine.consumeRecordedNotes();
+
+    auto notes = f.notes();
+    REQUIRE (notes.size() == 1);
+    CHECK (std::abs (notes[0].getStart() - 480) <= 30);
+    CHECK (std::abs (notes[0].getLength() - 480) <= 30);
+    CHECK (notes[0].getKey() == 60);
+    CHECK (std::abs (notes[0].getVelocity() - 0.5f) < 0.02f);
+
+    // a note held across the loop end keeps its real length
+    f.render (0.39); // now at ~0.9 s
+    f.engine.receiveMidi (juce::MidiMessage::noteOn (1, 64, 1.0f));
+    f.render (0.2); // wraps to ~0.1 s
+    f.engine.receiveMidi (juce::MidiMessage::noteOff (1, 64));
+    f.render (0.01);
+    f.engine.consumeRecordedNotes();
+    notes = f.notes();
+    REQUIRE (notes.size() == 2);
+    CHECK (std::abs (notes[1].getStart() - 1728) <= 40);
+    CHECK (std::abs (notes[1].getLength() - 384) <= 40);
+
+    // stopping ends the take: both notes are one undo step
+    f.engine.stop();
+    f.render (0.01);
+    f.engine.consumeRecordedNotes();
+    CHECK (f.project->getUndoManager().getUndoDescription() == "Record");
+    f.project->getUndoManager().undo();
+    CHECK (f.notes().empty());
+}
+
+TEST_CASE ("Recording quantize and replace mode", "[engine][midi][record]")
+{
+    RecordingFixture f;
+    f.project->getCurrentPattern().getNoteList (f.channel.getId(), true, nullptr).addNote (0, 100, 40, 1.0f, nullptr);
+    f.project->setRecordQuantize (240);
+    f.project->setRecordReplaceMode (true);
+    f.engine.rebuildNow();
+    f.render (0.01);
+    f.engine.setRecordArmed (true);
+    f.engine.play();
+    f.render (0.26); // ~499 ticks -> quantized to 480
+    f.engine.receiveMidi (juce::MidiMessage::noteOn (1, 62, 1.0f));
+    f.render (0.1);
+    f.engine.receiveMidi (juce::MidiMessage::noteOff (1, 62));
+    f.render (0.01);
+    f.engine.consumeRecordedNotes();
+
+    auto notes = f.notes();
+    REQUIRE (notes.size() == 1); // the old note was replaced
+    CHECK (notes[0].getStart() == 480);
+    CHECK (notes[0].getKey() == 62);
+}
+
+TEST_CASE ("Nothing is recorded unless armed and playing", "[engine][midi][record]")
+{
+    RecordingFixture f;
+    f.render (0.01);
+    f.engine.play();
+    f.engine.receiveMidi (juce::MidiMessage::noteOn (1, 60, 1.0f));
+    f.render (0.1);
+    f.engine.receiveMidi (juce::MidiMessage::noteOff (1, 60));
+    f.render (0.01);
+    f.engine.consumeRecordedNotes();
+    CHECK (f.notes().empty());
+}
+
+TEST_CASE ("Metronome clicks on every beat while playing", "[engine][metronome]")
+{
+    registerCoreBuiltins();
+    auto project = Project::createDefault();
+    project->setBpm (120.0, nullptr); // a beat every 0.5 s
+    Engine engine (project->getState(), project->getUndoManager(), offline());
+    renderPeak (engine, 64);
+    engine.setMetronome (true);
+    engine.play();
+    juce::AudioBuffer<float> out (2, 48000);
+    out.clear();
+    engine.renderOffline (out);
+    CHECK (out.getMagnitude (0, 0, 1000) > 0.1f);      // beat 1 (accent)
+    CHECK (out.getMagnitude (0, 2000, 20000) == 0.0f); // silence between clicks
+    CHECK (out.getMagnitude (0, 24000, 1000) > 0.1f);  // beat 2
+
+    engine.setMetronome (false);
+    out.clear();
+    engine.renderOffline (out);
+    CHECK (out.getMagnitude (0, 2000, 46000) == 0.0f); // (a click that started at the block boundary may ring for 30 ms)
+}
+
+TEST_CASE ("Mixer changes during playback keep notes sounding (issue #12)", "[engine][sequencer]")
+{
+    registerCoreBuiltins();
+    auto project = Project::createDefault();
+    project->setBpm (120.0, nullptr);
+    auto ch = project->addChannel ("Pad", "builtin:testtone", nullptr);
+    auto pattern = project->getCurrentPattern();
+    pattern.setLengthTicks (3840, nullptr); // 2 s
+    auto list = pattern.getNoteList (ch.getId(), true, nullptr);
+    list.addNote (0, 3800, 57, 1.0f, nullptr); // almost the whole pattern
+
+    Engine engine (project->getState(), project->getUndoManager(), offline());
+    engine.play();
+    renderPeak (engine, 24000); // 0.5 s in, note sounding
+
+    project->getInsert (5).setVolume (0.3f, nullptr); // unrelated fader
+    engine.rebuildNow();
+    CHECK (renderPeak (engine, 4800) > 0.05f);
+    ch.setVolume (0.7f, nullptr); // the channel's own volume
+    engine.rebuildNow();
+    CHECK (renderPeak (engine, 4800) > 0.05f);
+
+    // editing the sounding note away releases it (release 150 ms, so silent after ~0.2 s)
+    list.clear (nullptr);
+    engine.rebuildNow();
+    renderPeak (engine, 12000);
+    CHECK (renderPeak (engine, 4800) == 0.0f);
+}
+
+TEST_CASE ("Pattern clips longer than the pattern repeat it (issue #10)", "[sequence]")
+{
+    auto p = Project::createDefault();
+    auto ch = p->addChannel ("Hat", "builtin:testtone", nullptr);
+    auto pattern = p->getCurrentPattern();
+    pattern.setLengthTicks (960, nullptr); // one beat
+    pattern.getNoteList (ch.getId(), true, nullptr).addNote (0, 240, 42, 1.0f, nullptr);
+    pattern.getNoteList (ch.getId(), true, nullptr).addNote (480, 240, 44, 1.0f, nullptr);
+    auto clip = p->addClip ("pattern", pattern.getId(), 0, 0, 2400, nullptr); // 2.5 beats
+    clip.setOffset (480, nullptr);                                            // starts in the middle of the pattern
+
+    auto seq = compileSong (*p, {{ch.getId(), {0, 0}}}, 0.0f);
+    std::vector<std::pair<juce::int64, int>> ons;
+    for (auto& e : seq.events)
+        if (e.isNoteOn())
+            ons.push_back ({e.tick, e.key});
+    // pattern positions 480 (44), then repeats: 0 (42), 480 (44), 0 (42), 480 (44); the clip ends at 2400
+    REQUIRE (ons.size() == 5);
+    CHECK (ons[0] == std::make_pair ((juce::int64) 0, 44));
+    CHECK (ons[1] == std::make_pair ((juce::int64) 480, 42));
+    CHECK (ons[2] == std::make_pair ((juce::int64) 960, 44));
+    CHECK (ons[3] == std::make_pair ((juce::int64) 1440, 42));
+    CHECK (ons[4] == std::make_pair ((juce::int64) 1920, 44));
+}
+
+TEST_CASE ("Undoing a processorState change restores the live processor (issue #7)", "[engine]")
+{
+    registerCoreBuiltins();
+    auto project = Project::createDefault();
+    auto ch = project->addChannel ("Tone", "builtin:testtone", nullptr);
+    Engine engine (project->getState(), project->getUndoManager(), offline());
+    auto* tone = dynamic_cast<TestToneInstrument*> (engine.getChannelProcessor (ch.getId()));
+    REQUIRE (tone != nullptr);
+    auto gain = [tone] { return tone->getParameterState().getRawParameterValue ("gain")->load(); };
+    const float original = gain();
+
+    // the UI changes the sound: sets the live processor and the model (one undo step)
+    TestToneInstrument other;
+    other.getParameterState().getParameter ("gain")->setValueNotifyingHost (0.9f);
+    auto& um = project->getUndoManager();
+    um.beginNewTransaction ("Load sound");
+    ch.setProcessorState (encodeProcessorState (other), &um);
+    engine.rebuildNow();
+    CHECK (std::abs (gain() - 0.9f) < 1e-3f);
+
+    um.undo();
+    engine.rebuildNow();
+    CHECK (std::abs (gain() - original) < 1e-3f);
+    CHECK (engine.getChannelProcessor (ch.getId()) == tone); // same processor, restored in place
 }

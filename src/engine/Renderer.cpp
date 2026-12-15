@@ -119,10 +119,13 @@ void Renderer::sendAllNotesOff() noexcept
         return;
     for (auto& ch : current->channels)
     {
-        const juce::uint8 allNotesOff[] = {0xb0, 123, 0};
-        const juce::uint8 allSoundOff[] = {0xb0, 120, 0};
-        ch.midi.addEvent (allNotesOff, 3, 0);
-        ch.midi.addEvent (allSoundOff, 3, 0);
+        for (juce::uint8 midiChannel0 = 0; midiChannel0 < 16; ++midiChannel0) // member channels carry expressive notes
+        {
+            const juce::uint8 allNotesOff[] = {(juce::uint8) (0xb0 | midiChannel0), 123, 0};
+            const juce::uint8 allSoundOff[] = {(juce::uint8) (0xb0 | midiChannel0), 120, 0};
+            ch.midi.addEvent (allNotesOff, 3, 0);
+            ch.midi.addEvent (allSoundOff, 3, 0);
+        }
     }
 }
 
@@ -134,7 +137,7 @@ void Renderer::releaseActiveNotes (RenderSnapshot& target) noexcept
         {
             if (ch.idHash == activeNotes[(size_t) i].channelHash)
             {
-                const juce::uint8 off[] = {0x80, activeNotes[(size_t) i].key, 0};
+                const juce::uint8 off[] = {(juce::uint8) (0x80 | activeNotes[(size_t) i].midiChannel0), activeNotes[(size_t) i].key, 0};
                 ch.midi.addEvent (off, 3, 0);
                 break;
             }
@@ -207,7 +210,7 @@ void Renderer::emitEvents (const CompiledSequence& seq, juce::int64 fromTick, ju
     for (size_t i = seq.lowerBound (fromTick); i < seq.events.size(); ++i)
     {
         const auto& e = seq.events[i];
-        if (e.tick > toTick || (e.tick == toTick && !(includeOffsAtTo && !e.isNoteOn())))
+        if (e.tick > toTick || (e.tick == toTick && !(includeOffsAtTo && e.isNoteOff())))
             break;
 
         if (!juce::isPositiveAndBelow (e.channel, (int) current->channels.size()))
@@ -218,16 +221,18 @@ void Renderer::emitEvents (const CompiledSequence& seq, juce::int64 fromTick, ju
         const juce::uint8 data[] = {e.status, e.key, e.velocity};
         ch.midi.addEvent (data, 3, sample);
 
+        const auto ch0 = (juce::uint8) (e.status & 0x0f);
         if (e.isNoteOn())
         {
             if (numActiveNotes < kMaxActiveNotes)
-                activeNotes[(size_t) numActiveNotes++] = {ch.idHash, e.key};
+                activeNotes[(size_t) numActiveNotes++] = {ch.idHash, e.key, ch0, e.tick, e.length};
         }
-        else
+        else if (e.isNoteOff())
         {
             for (int n = 0; n < numActiveNotes; ++n)
             {
-                if (activeNotes[(size_t) n].channelHash == ch.idHash && activeNotes[(size_t) n].key == e.key)
+                const auto& a = activeNotes[(size_t) n];
+                if (a.channelHash == ch.idHash && a.key == e.key && a.midiChannel0 == ch0)
                 {
                     activeNotes[(size_t) n] = activeNotes[(size_t) --numActiveNotes];
                     break;
@@ -235,6 +240,73 @@ void Renderer::emitEvents (const CompiledSequence& seq, juce::int64 fromTick, ju
             }
         }
     }
+}
+
+void Renderer::pushLiveMidi (const juce::uint8* data, int size) noexcept
+{
+    if (size < 1 || size > 3)
+        return;
+    LiveMidi m;
+    std::copy (data, data + size, m.data);
+    m.size = size;
+    const juce::SpinLock::ScopedLockType lock (liveMidiProducerLock);
+    liveMidi.push (m);
+}
+
+void Renderer::handleLiveMidi() noexcept
+{
+    LiveMidi m;
+    while (liveMidi.pop (m))
+    {
+        if (current == nullptr)
+            continue;
+        for (auto& ch : current->channels)
+        {
+            if (ch.idHash != current->liveChannelHash)
+                continue;
+            ch.midi.addEvent (m.data, m.size, 0);
+            const auto type = m.data[0] & 0xf0;
+            if (playing.load() && recordArmed.load() && m.size == 3 && (type == 0x90 || type == 0x80))
+                recorded.push ({(juce::int64) playPos, ch.idHash, m.data[0], m.data[1], m.data[2]});
+            break;
+        }
+    }
+}
+
+void Renderer::scheduleClicks (double startTick, double endTick, double ticksPerSample, int sampleBase, int numSamples) noexcept
+{
+    const auto beat = juce::jmax ((juce::int64) 1, current->beatTicks);
+    for (auto b = (juce::int64) std::ceil (startTick / (double) beat) * beat; (double) b < endTick && numClicks < (int) clicks.size();
+         b += beat)
+    {
+        const int sample = juce::jlimit (0, numSamples - 1, sampleBase + (int) std::floor (((double) b - startTick) / ticksPerSample));
+        clicks[(size_t) numClicks++] = {sample, (b / beat) % juce::jmax (1, current->beatsPerBar) == 0};
+    }
+}
+
+void Renderer::renderClicks (float* const* output, int numOutputChannels, int offset, int numSamples) noexcept
+{
+    int next = 0;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        while (next < numClicks && clicks[(size_t) next].sample <= i)
+        {
+            clickLength = juce::jmax (1, (int) (current->sampleRate * 0.03));
+            clickRemaining = clickLength;
+            clickPhase = 0.0;
+            clickInc = juce::MathConstants<double>::twoPi * (clicks[(size_t) next].accent ? 1500.0 : 1000.0) / current->sampleRate;
+            ++next;
+        }
+        if (clickRemaining <= 0)
+            continue;
+        const float v = 0.35f * (float) std::sin (clickPhase) * (float) clickRemaining / (float) clickLength;
+        clickPhase += clickInc;
+        --clickRemaining;
+        for (int ch = 0; ch < juce::jmin (2, numOutputChannels); ++ch)
+            if (output[ch] != nullptr)
+                output[ch][offset + i] += v;
+    }
+    numClicks = 0;
 }
 
 void Renderer::scheduleSequence (int numSamples) noexcept
@@ -267,6 +339,8 @@ void Renderer::scheduleSequence (int numSamples) noexcept
     {
         if (end < (double) regionEnd)
         {
+            if (metronome.load())
+                scheduleClicks (start, end, ticksPerSample, sampleBase, numSamples);
             emitEvents (seq, (juce::int64) std::ceil (start), (juce::int64) std::ceil (end), false, start, ticksPerSample, sampleBase,
                         numSamples);
             playPos = end;
@@ -275,6 +349,8 @@ void Renderer::scheduleSequence (int numSamples) noexcept
 
         // The chunk crosses the region end: play up to it (including note-offs exactly at the end),
         // release anything still sounding, then continue from the region start.
+        if (metronome.load())
+            scheduleClicks (start, (double) regionEnd, ticksPerSample, sampleBase, numSamples);
         emitEvents (seq, (juce::int64) std::ceil (start), regionEnd, true, start, ticksPerSample, sampleBase, numSamples);
         sampleBase = juce::jlimit (0, numSamples - 1, sampleBase + (int) std::floor (((double) regionEnd - start) / ticksPerSample));
         for (int i = 0; i < numActiveNotes; ++i)
@@ -283,7 +359,7 @@ void Renderer::scheduleSequence (int numSamples) noexcept
             {
                 if (ch.idHash == activeNotes[(size_t) i].channelHash)
                 {
-                    const juce::uint8 off[] = {0x80, activeNotes[(size_t) i].key, 0};
+                    const juce::uint8 off[] = {(juce::uint8) (0x80 | activeNotes[(size_t) i].midiChannel0), activeNotes[(size_t) i].key, 0};
                     ch.midi.addEvent (off, 3, sampleBase);
                     break;
                 }
@@ -329,25 +405,94 @@ void Renderer::updateMeter (int insert, const float* l, const float* r, int numS
     }
 }
 
+void Renderer::carryOverState (const RenderSnapshot& from, RenderSnapshot& to) noexcept
+{
+    // gains: continue from what was applied last so changes glide instead of jumping
+    for (auto& ch : to.channels)
+        for (auto& old : from.channels)
+            if (old.idHash == ch.idHash)
+            {
+                ch.rampL = old.rampL;
+                ch.rampR = old.rampR;
+                break;
+            }
+    for (auto& ins : to.inserts)
+        for (auto& old : from.inserts)
+            if (old.index == ins.index)
+            {
+                ins.rampL = old.rampL;
+                ins.rampR = old.rampR;
+                break;
+            }
+}
+
+void Renderer::releaseChangedNotes (const RenderSnapshot& from, RenderSnapshot& to) noexcept
+{
+    // A sounding note keeps playing if the same note (same start, key, MIDI channel and length) still exists on the
+    // same processor in the new sequence; its note-off then comes from the new sequence. Everything else is released.
+    const auto& seq = mode.load() == 0 ? to.patternSequence : to.songSequence;
+    for (int i = 0; i < numActiveNotes;)
+    {
+        const auto& a = activeNotes[(size_t) i];
+        const juce::AudioProcessor* oldProcessor = nullptr;
+        for (auto& ch : from.channels)
+            if (ch.idHash == a.channelHash)
+                oldProcessor = ch.processor.get();
+
+        int newIndex = -1;
+        for (size_t c = 0; c < to.channels.size(); ++c)
+            if (to.channels[c].idHash == a.channelHash)
+                newIndex = (int) c;
+
+        bool keep = false;
+        if (newIndex >= 0 && to.channels[(size_t) newIndex].processor.get() == oldProcessor)
+        {
+            for (size_t e = seq.lowerBound (a.onTick); e < seq.events.size() && seq.events[e].tick == a.onTick && !keep; ++e)
+            {
+                const auto& ev = seq.events[e];
+                keep = ev.isNoteOn() && ev.channel == newIndex && ev.key == a.key && (ev.status & 0x0f) == a.midiChannel0 &&
+                       ev.length == a.length;
+            }
+        }
+
+        if (keep)
+        {
+            ++i;
+            continue;
+        }
+        if (newIndex >= 0)
+        {
+            const juce::uint8 off[] = {(juce::uint8) (0x80 | a.midiChannel0), a.key, 0};
+            to.channels[(size_t) newIndex].midi.addEvent (off, 3, 0);
+        }
+        activeNotes[(size_t) i] = activeNotes[(size_t) --numActiveNotes];
+    }
+}
+
 void Renderer::swapInPendingSnapshot() noexcept
 {
     auto* next = pending.exchange (nullptr, std::memory_order_acq_rel);
     if (next == nullptr)
         return;
 
-    if (current != nullptr && !retired.push (current))
+    if (current != nullptr)
     {
-        // Garbage queue full (message thread not collecting): keep the current snapshot and retry
-        // next block. If an even newer snapshot arrived meanwhile, `next` is dropped (leaks; never expected).
-        RenderSnapshot* expected = nullptr;
-        pending.compare_exchange_strong (expected, next);
-        return;
+        if (!retired.hasSpace())
+        {
+            // Garbage queue full (message thread not collecting): keep the current snapshot and retry next block.
+            // If an even newer snapshot arrived meanwhile, `next` is dropped (leaks; never expected).
+            RenderSnapshot* expected = nullptr;
+            pending.compare_exchange_strong (expected, next);
+            return;
+        }
+        carryOverState (*current, *next);
+        if (numActiveNotes > 0)
+            releaseChangedNotes (*current, *next);
+        retired.push (current); // after this the message thread may delete it
     }
 
     current = next;
     bpm.store (current->bpm);
-    if (numActiveNotes > 0)
-        releaseActiveNotes (*current); // notes may have been edited away; don't leave them hanging
 }
 
 void Renderer::process (float* const* output, int numOutputChannels, int numSamples) noexcept
@@ -357,6 +502,7 @@ void Renderer::process (float* const* output, int numOutputChannels, int numSamp
     EngineCommand c;
     while (commands.pop (c))
         handleCommand (c);
+    handleLiveMidi();
 
     for (int ch = 0; ch < numOutputChannels; ++ch)
         if (output[ch] != nullptr)
@@ -400,40 +546,59 @@ void Renderer::processChunk (float* const* output, int numOutputChannels, int of
         proc->processBlock (view, ch.midi);
         ch.midi.clear();
 
-        if (ch.muted)
+        const float toL = ch.muted ? 0.0f : ch.gainL, toR = ch.muted ? 0.0f : ch.gainR;
+        const float fromL = ch.rampL < 0.0f ? toL : ch.rampL, fromR = ch.rampR < 0.0f ? toR : ch.rampR;
+        ch.rampL = toL;
+        ch.rampR = toR;
+        if (fromL == 0.0f && toL == 0.0f && fromR == 0.0f && toR == 0.0f)
             continue;
 
         auto& target = current->inserts[(size_t) ch.insertPos].buffer;
-        target.addFrom (0, 0, view, 0, 0, numSamples, ch.gainL);
-        target.addFrom (1, 0, view, procChannels > 1 ? 1 : 0, 0, numSamples, ch.gainR);
+        target.addFromWithRamp (0, 0, view.getReadPointer (0), numSamples, fromL, toL);
+        target.addFromWithRamp (1, 0, view.getReadPointer (procChannels > 1 ? 1 : 0), numSamples, fromR, toR);
     }
 
     // Inserts in dependency order; the master comes last and goes to the output
     for (int pos : current->insertOrder)
     {
         auto& ins = current->inserts[(size_t) pos];
-        if (ins.muted)
-            ins.buffer.clear (0, numSamples);
-        else
-        {
-            ins.buffer.applyGain (0, 0, numSamples, ins.gainL);
-            ins.buffer.applyGain (1, 0, numSamples, ins.gainR);
-        }
+        const float toL = ins.muted ? 0.0f : ins.gainL, toR = ins.muted ? 0.0f : ins.gainR;
+        const float fromL = ins.rampL < 0.0f ? toL : ins.rampL, fromR = ins.rampR < 0.0f ? toR : ins.rampR;
+        ins.rampL = toL;
+        ins.rampR = toR;
+        ins.buffer.applyGainRamp (0, 0, numSamples, fromL, toL);
+        ins.buffer.applyGainRamp (1, 0, numSamples, fromR, toR);
         updateMeter (ins.index, ins.buffer.getReadPointer (0), ins.buffer.getReadPointer (1), numSamples);
 
         if (pos == 0)
             continue;
-        if (!ins.muted)
-            for (auto& [targetPos, gain] : ins.sends)
-                for (int chn = 0; chn < 2; ++chn)
-                    current->inserts[(size_t) targetPos].buffer.addFrom (chn, 0, ins.buffer, chn, 0, numSamples, gain);
+        for (auto& [targetPos, gain] : ins.sends)
+            for (int chn = 0; chn < 2; ++chn)
+                current->inserts[(size_t) targetPos].buffer.addFrom (chn, 0, ins.buffer, chn, 0, numSamples, gain);
     }
 
     const auto& master = current->inserts[0].buffer;
     float* outL = output[0] + offset;
     float* outR = (numOutputChannels > 1 && output[1] != nullptr ? output[1] : output[0]) + offset;
-    juce::FloatVectorOperations::copyWithMultiply (outL, master.getReadPointer (0), current->mainGain, numSamples);
-    if (outR != outL)
-        juce::FloatVectorOperations::copyWithMultiply (outR, master.getReadPointer (1), current->mainGain, numSamples);
+    const float fromMain = lastMainGain < 0.0f ? current->mainGain : lastMainGain;
+    lastMainGain = current->mainGain;
+    for (int chn = 0; chn < (outR != outL ? 2 : 1); ++chn)
+    {
+        float* out = chn == 0 ? outL : outR;
+        const float* in = master.getReadPointer (chn);
+        if (fromMain == current->mainGain)
+        {
+            juce::FloatVectorOperations::copyWithMultiply (out, in, current->mainGain, numSamples);
+        }
+        else
+        {
+            const float step = (current->mainGain - fromMain) / (float) numSamples;
+            for (int i = 0; i < numSamples; ++i)
+                out[i] = in[i] * (fromMain + step * (float) i);
+        }
+    }
+
+    if (numClicks > 0 || clickRemaining > 0)
+        renderClicks (output, numOutputChannels, offset, numSamples);
 }
 } // namespace syntra
