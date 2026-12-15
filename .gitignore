@@ -1,0 +1,12 @@
+/build/
+/build-*/
+/out/
+/.cache/
+/content/cache/
+compile_commands.json
+*.snt.autosave
+.DS_Store
+.vscode/
+.idea/
+CMakeUserPresets.json
+__pycache__/
