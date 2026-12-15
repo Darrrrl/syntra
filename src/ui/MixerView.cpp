@@ -2,6 +2,7 @@
 
 #include "engine/ProcessorRegistry.h"
 #include "ui/Assets.h"
+#include "ui/AudioInputs.h"
 #include "ui/AutomationTargets.h"
 #include "ui/DeletionEffect.h"
 #include "ui/PluginLibrary.h"
@@ -14,6 +15,9 @@ namespace
     constexpr int kMasterWidth = 76;
     constexpr int kSlotRackWidth = 190;
     constexpr int kSlotHeight = 26;
+    constexpr int kSmallestSlotHeight = 18;
+    constexpr int kRackTitleHeight = 30;
+    constexpr int kRackOutputHeight = 24;
     constexpr int kBypassWidth = 24;
 } // namespace
 
@@ -48,7 +52,7 @@ public:
             getInsert().setMuted (!getInsert().isMuted(), context.beginEdit (TRANS ("Mute insert")));
         };
         solo.onClick = [this] { getInsert().setSolo (!getInsert().isSolo(), context.beginEdit (TRANS ("Solo insert"))); };
-        arm.onClick = [this] { getInsert().setArmed (!getInsert().isArmed(), context.beginEdit (TRANS ("Arm insert"))); };
+        arm.onClick = [this] { toggleInsertArmed (context, index); };
         ToggleSweep::add (
             mute, "mute", [this] { return getInsert().isMuted(); },
             [this] { getInsert().setMuted (!getInsert().isMuted(), context.continueEdit()); });
@@ -210,20 +214,29 @@ public:
         const MixerInsert insert = getInsert();
         g.setColour (findColour (themeText));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (insert.getName(), 8, 0, getWidth() - 12, kSlotHeight + 4, juce::Justification::centredLeft);
+        g.drawText (insert.getName(), 8, 0, getWidth() - 12, kRackTitleHeight, juce::Justification::centredLeft);
 
         for (int i = 0; i < MixerInsert::kNumSlots; ++i)
         {
             paintSlot (g, i, insert.isValid() ? insert.getSlot (i) : Slot());
         }
 
-        const int y = getSlotBounds (MixerInsert::kNumSlots).getY() + 4;
+        const int y = getSlotBounds (MixerInsert::kNumSlots).getY() + 2;
         const int target = getRouteTarget (insert);
         g.setColour (findColour (themeTextDim));
         g.setFont (juce::FontOptions (12.0f));
         const juce::String text =
             target < 0 ? TRANS ("Output: audio device") : TRANS ("Output") + ": " + context.project.getInsert (target).getName();
         g.drawText (text, 8, y, getWidth() - 12, 20, juce::Justification::centredLeft);
+        if (hasInput())
+        {
+            paintInput (g, insert);
+        }
+        else
+        {
+            g.drawText (TRANS ("Input") + ": " + TRANS ("all mixer tracks"), getInputBounds().translated (4, 0),
+                        juce::Justification::centredLeft);
+        }
         deletions.paint (g);
     }
 
@@ -239,6 +252,10 @@ public:
                 targets.back().remove = [this, i] { removeEffect (i); };
                 targets.push_back ({this, row.withLeft (row.getRight() - kBypassWidth), [this, i] { toggleBypass (i); }, {}, {}});
             }
+        }
+        if (hasInput())
+        {
+            targets.push_back ({this, owner.getLocalArea (this, getInputBounds()), [this] { openInputMenu(); }, {}, {}});
         }
     }
 
@@ -272,6 +289,12 @@ public:
 
     void mouseDown (const juce::MouseEvent& event) override
     {
+        if (hasInput() && !event.mods.isMiddleButtonDown() && getInputBounds().contains (event.getPosition()))
+        {
+            openInputMenu();
+            return;
+        }
+
         const int index = getSlotAt (event.getPosition());
         if (index < 0 || event.mods.isMiddleButtonDown())
             return;
@@ -314,6 +337,32 @@ public:
 private:
     MixerInsert getInsert() const { return context.project.getInsert (context.getSelectedInsert()); }
 
+    bool hasInput() const { return getInsert().isValid() && getInsert().getIndex() != 0; }
+
+    juce::Rectangle<int> getInputBounds() const
+    {
+        return juce::Rectangle<int> (4, kRackTitleHeight - 2, getWidth() - 8, kSlotHeight).reduced (0, 1);
+    }
+
+    void openInputMenu() { showInputMenu (context, context.getSelectedInsert(), *this, getInputBounds()); }
+
+    void paintInput (juce::Graphics& g, const MixerInsert& insert) const
+    {
+        const juce::Rectangle<float> area = getInputBounds().toFloat();
+        g.setColour (findColour (themeControl));
+        g.fillRoundedRectangle (area, 3.0f);
+        g.setColour (findColour (insert.isArmed() ? themeWarning : themeBackground));
+        g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({area.getX() + 11.0f, area.getCentreY()}));
+        g.setColour (findColour (themeText));
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (TRANS ("Input") + ": " + describeInput (insert.getInputDevice()), area.withTrimmedLeft (24.0f).withTrimmedRight (20.0f),
+                    juce::Justification::centredLeft);
+        juce::Path arrow;
+        const juce::Point<float> tip (area.getRight() - 12.0f, area.getCentreY() + 2.5f);
+        arrow.addTriangle (tip.translated (-4.0f, -5.0f), tip.translated (4.0f, -5.0f), tip);
+        g.fillPath (arrow);
+    }
+
     void toggleBypass (int index)
     {
         Slot slot = getInsert().getSlot (index);
@@ -334,7 +383,16 @@ private:
         return 0;
     }
 
-    juce::Rectangle<int> getSlotBounds (int index) const { return {4, kSlotHeight + 4 + index * kSlotHeight, getWidth() - 8, kSlotHeight}; }
+    juce::Rectangle<int> getSlotBounds (int index) const
+    {
+        return {4, kRackTitleHeight + kSlotHeight + index * getSlotHeight(), getWidth() - 8, getSlotHeight()};
+    }
+
+    int getSlotHeight() const
+    {
+        const int available = getHeight() - kRackTitleHeight - kSlotHeight - kRackOutputHeight;
+        return juce::jlimit (kSmallestSlotHeight, kSlotHeight, available / MixerInsert::kNumSlots);
+    }
 
     int getSlotAt (juce::Point<int> position) const
     {

@@ -18,6 +18,7 @@ namespace
     constexpr int kRowHeight = 30;
     constexpr int kHeadingHeight = 38;
     constexpr int kSwitchIndent = 50;
+    constexpr int kMaxInputs = 64;
     constexpr float kSwitchWidth = 36.0f;
     constexpr float kSwitchHeight = 20.0f;
     constexpr int kRowGap = 14;
@@ -249,7 +250,8 @@ SettingsView::SettingsView (juce::AudioDeviceManager& manager, const Preferences
     addAndMakeVisible (resetButton);
     addPage (TRANS ("General"), createGeneralPage());
     addPage (TRANS ("Recording"), createRecordingPage());
-    addPage (TRANS ("Audio"), std::make_unique<juce::AudioDeviceSelectorComponent> (deviceManager, 0, 2, 0, 2, true, false, true, false));
+    addPage (TRANS ("Audio"),
+             std::make_unique<juce::AudioDeviceSelectorComponent> (deviceManager, 0, kMaxInputs, 0, 2, true, false, true, false));
     addPage (TRANS ("Plugins"), createPluginPage());
     addPage (TRANS ("Graphics"), createGraphicsPage());
     setSize (kNavigationWidth + 560, 640);
@@ -493,7 +495,7 @@ void SettingsView::resetAudio()
         }
     }
 
-    const juce::String error = deviceManager.initialiseWithDefaultDevices (0, 2);
+    const juce::String error = deviceManager.initialiseWithDefaultDevices (2, 2);
     if (error.isNotEmpty())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, TRANS ("Audio"), error, {}, this);

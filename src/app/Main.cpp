@@ -1,5 +1,5 @@
 #include "content/StarterKit.h"
-#include "engine/EngineFacade.h"
+#include "engine/Engine.h"
 #include "engine/ProcessorRegistry.h"
 #include "hosting/PluginManager.h"
 #include "instruments/Instruments.h"
@@ -425,6 +425,7 @@ private:
         song.content = std::make_unique<MainComponent> (*song.project, *song.engine);
         song.content->fileActions = createFileActions (song.id);
         song.content->setPreferences (preferences);
+        updateRecordingFolder (song);
         song.content->onPreferencesChanged = [this] (const Preferences& changed) { changePreferences (changed); };
         song.content->onActivated = [this, id = song.id]
         {
@@ -525,7 +526,7 @@ private:
         const std::unique_ptr<juce::XmlElement> saved = settings->getAudioDeviceState();
         if (saved != nullptr || devices.getCurrentAudioDevice() == nullptr)
         {
-            devices.initialise (0, 2, saved.get(), true);
+            devices.initialise (2, 2, saved.get(), true);
         }
     }
 
@@ -668,6 +669,15 @@ private:
         }
     }
 
+    void updateRecordingFolder (Song& song)
+    {
+        Engine* engine = dynamic_cast<Engine*> (song.engine.get());
+        if (engine != nullptr)
+        {
+            engine->setRecordingFolder (preferences.projectFolder.getChildFile ("Recordings"));
+        }
+    }
+
     void changePreferences (const Preferences& changed)
     {
         const Preferences previous = std::exchange (preferences, changed);
@@ -675,6 +685,7 @@ private:
         settings->save();
         for (const std::unique_ptr<Song>& song : songs)
         {
+            updateRecordingFolder (*song);
             if (song->id != activeId)
             {
                 song->content->setPreferences (preferences);

@@ -18,6 +18,7 @@ namespace
     constexpr const char* kStretchSoundsKey = "stretchSounds";
     constexpr const char* kStretchPatternsKey = "stretchPatterns";
     constexpr const char* kVelocityHeightKey = "velocityHeight";
+    constexpr const char* kKnowsMonitoringKey = "knowsMonitoring";
     constexpr const char* kFindsPluginsKey = "findPluginsAtStart";
     constexpr const char* kPluginFoldersKey = "pluginFolders";
     constexpr const char* kProjectFolderKey = "projectFolder";
@@ -52,6 +53,7 @@ Preferences Preferences::load (const juce::PropertiesFile& file)
     result.stretching.sounds = file.getValue (kStretchSoundsKey, result.stretching.sounds);
     result.stretching.patterns = file.getValue (kStretchPatternsKey, result.stretching.patterns);
     result.velocityHeight = file.getIntValue (kVelocityHeightKey, result.velocityHeight);
+    result.knowsMonitoring = file.getBoolValue (kKnowsMonitoringKey, result.knowsMonitoring);
     result.findsPlugins = file.getBoolValue (kFindsPluginsKey, result.findsPlugins);
     result.pluginFolders = juce::StringArray::fromLines (file.getValue (kPluginFoldersKey));
     result.pluginFolders.removeEmptyStrings();
@@ -92,6 +94,7 @@ void Preferences::store (juce::PropertiesFile& file) const
     file.setValue (kStretchSoundsKey, stretching.sounds);
     file.setValue (kStretchPatternsKey, stretching.patterns);
     file.setValue (kVelocityHeightKey, velocityHeight);
+    file.setValue (kKnowsMonitoringKey, knowsMonitoring);
     file.setValue (kFindsPluginsKey, findsPlugins);
     file.setValue (kPluginFoldersKey, pluginFolders.joinIntoString ("\n"));
     file.setValue (kProjectFolderKey, projectFolder == getDefaultProjectFolder() ? juce::String() : projectFolder.getFullPathName());

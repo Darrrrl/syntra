@@ -68,6 +68,7 @@ add_library(syntra-ui STATIC
     ui/ChannelRack.cpp
     ui/Controls.cpp
     ui/AutomationCurve.cpp
+    ui/AudioInputs.cpp
     ui/AutomationFollower.cpp
     ui/AutomationProperties.cpp
     ui/AutomationTargets.cpp
@@ -105,6 +106,7 @@ add_library(syntra-ui STATIC
     ui/Preferences.cpp
     ui/ProcessorEdit.cpp
     ui/ProjectLibrary.cpp
+    ui/LiveTakes.cpp
     ui/Recording.cpp
     ui/Scale.cpp
     ui/SettingsView.cpp

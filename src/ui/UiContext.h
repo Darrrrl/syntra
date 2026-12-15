@@ -102,6 +102,7 @@ public:
     std::function<void (int insert, int slot)> openEffect;
     std::function<void (const juce::String& channelId)> openInstrument;
     std::function<void()> showPluginSettings;
+    std::function<void()> showAudioSettings;
     std::function<void (const juce::String& automationId)> showAutomation;
     std::function<void (const juce::MessageBoxOptions&, std::function<void (int)>)> showMessage;
     juce::ValueTree noteClipboard;
@@ -114,6 +115,7 @@ public:
     bool matchesTempo = true;
     StretchOptions stretching;
     int velocityHeight = 72;
+    bool knowsMonitoring = false;
     std::function<void()> optionsChanged;
     std::map<juce::String, SoundInfo> sounds;
     Recording recording;
@@ -157,6 +159,8 @@ private:
     juce::CriticalSection keyboardLock;
     std::vector<juce::MidiMessage> keyboardMessages;
     std::map<int, juce::String> keyboardNotes;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE (UiContext)
 };
 
 class ModelView : public juce::Component,

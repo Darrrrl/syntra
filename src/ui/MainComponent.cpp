@@ -104,6 +104,7 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
     context.openEffect = [this] (int insert, int slot) { effectWindows.open ({{}, insert, slot}); };
     context.openInstrument = [this] (const juce::String& channelId) { effectWindows.open ({channelId}); };
     context.showPluginSettings = [this] { showSettings (SettingsView::Page::Plugins); };
+    context.showAudioSettings = [this] { showSettings (SettingsView::Page::Audio); };
     context.showAutomation = [this] (const juce::String& automationId)
     {
         workspace.showPanel (PanelId::Playlist);
@@ -595,12 +596,14 @@ void MainComponent::setPreferences (const Preferences& newPreferences)
     context.matchesTempo = preferences.matchesTempo;
     context.stretching = preferences.stretching;
     context.velocityHeight = preferences.velocityHeight;
+    context.knowsMonitoring = preferences.knowsMonitoring;
     context.optionsChanged = [this]
     {
         Preferences changed = preferences;
         changed.matchesTempo = context.matchesTempo;
         changed.stretching = context.stretching;
         changed.velocityHeight = context.velocityHeight;
+        changed.knowsMonitoring = context.knowsMonitoring;
         setPreferences (changed);
         juce::NullCheckedInvocation::invoke (onPreferencesChanged, changed);
     };
@@ -629,6 +632,7 @@ void MainComponent::showSettings (SettingsView::Page page)
         changed.matchesTempo = preferences.matchesTempo;
         changed.stretching = preferences.stretching;
         changed.velocityHeight = preferences.velocityHeight;
+        changed.knowsMonitoring = preferences.knowsMonitoring;
         setPreferences (changed);
         juce::NullCheckedInvocation::invoke (onPreferencesChanged, changed);
     };
