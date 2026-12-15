@@ -100,6 +100,8 @@ public:
     EngineFacade& engine;
     std::function<void (PanelId)> showPanel;
     std::function<void (int insert, int slot)> openEffect;
+    std::function<void (const juce::String& channelId)> openInstrument;
+    std::function<void()> showPluginSettings;
     std::function<void (const juce::String& automationId)> showAutomation;
     std::function<void (const juce::MessageBoxOptions&, std::function<void (int)>)> showMessage;
     juce::ValueTree noteClipboard;

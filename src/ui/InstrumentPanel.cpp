@@ -2,6 +2,7 @@
 
 #include "instruments/Sampler.h"
 #include "instruments/Synth.h"
+#include "ui/PluginLibrary.h"
 #include "ui/ProcessorEdit.h"
 
 namespace syntra
@@ -12,6 +13,9 @@ namespace
     constexpr int kKeyboardHeight = 54;
     constexpr int kSectionGap = 5;
     constexpr int kRefreshRate = 24;
+    constexpr int kPluginTextHeight = 36;
+    constexpr int kOpenButtonWidth = 220;
+    constexpr int kOpenButtonHeight = 34;
 
     std::vector<ControlSpec> createOscillatorSpecs (bool first)
     {
@@ -105,6 +109,10 @@ InstrumentPanel::InstrumentPanel (UiContext& c)
     presetBox.onChange = [this] { loadPreset (presetBox.getSelectedItemIndex()); };
     previousPreset.onClick = [this] { stepPreset (-1); };
     nextPreset.onClick = [this] { stepPreset (1); };
+    openButton.setButtonText (TRANS ("Open the plugin window"));
+    openButton.setWantsKeyboardFocus (false);
+    openButton.onClick = [this] { juce::NullCheckedInvocation::invoke (context.openInstrument, channelId); };
+    addChildComponent (openButton);
     keyboard.setWantsKeyboardFocus (false);
     keyboard.clearKeyMappings();
     keyboard.setAvailableRange (24, 108);
@@ -159,7 +167,8 @@ void InstrumentPanel::modelChanged()
 {
     const Channel channel = context.getSelectedChannel();
     const juce::String newChannel = channel.isValid() ? channel.getId() : juce::String();
-    const juce::String newType = channel.isValid() ? builtinTypeIdFrom (channel.getProcessorType()) : juce::String();
+    const juce::String fullType = channel.isValid() ? channel.getProcessorType() : juce::String();
+    const juce::String newType = isPluginType (fullType) ? fullType : builtinTypeIdFrom (fullType);
     if (newChannel != channelId || newType != typeId)
     {
         keyboardState.allNotesOff (0);
@@ -186,6 +195,7 @@ void InstrumentPanel::timerCallback()
 void InstrumentPanel::rebuild()
 {
     controls.clear();
+    openButton.setVisible (showsPlugin());
     const bool isSynth = typeId == Synth::kTypeId;
     for (juce::Component* child : std::initializer_list<juce::Component*>{&presetBox, &previousPreset, &nextPreset})
     {
@@ -264,9 +274,25 @@ void InstrumentPanel::commitChange()
     }
 }
 
+bool InstrumentPanel::showsPlugin() const { return isPluginType (typeId); }
+
+void InstrumentPanel::paintPlugin (juce::Graphics& g, const Channel& channel)
+{
+    const bool isMissing = context.engine.getChannelProcessor (channel.getId()) == nullptr;
+    const juce::Rectangle<int> area = openButton.getBounds().translated (0, -kPluginTextHeight - 8).withHeight (kPluginTextHeight);
+    g.setColour (findColour (isMissing ? themeWarning : themeTextDim));
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawFittedText (isMissing ? TRANS ("Plugin not found. Its settings stay in the song.") : TRANS ("This plugin has its own window."),
+                      area.withSizeKeepingCentre (getWidth() - 20, kPluginTextHeight), juce::Justification::centredBottom, 2);
+}
+
 std::vector<KeyTarget> InstrumentPanel::getKeyTargets()
 {
     std::vector<KeyTarget> targets;
+    if (openButton.isVisible())
+    {
+        targets.push_back (makeKeyTarget (*this, openButton));
+    }
     if (presetBox.isVisible())
     {
         targets.push_back (makeKeyTarget (*this, presetBox));
@@ -336,7 +362,10 @@ void InstrumentPanel::paint (juce::Graphics& g)
         return;
     }
 
-    const BuiltinInfo* info = findBuiltin (typeId);
+    if (showsPlugin())
+    {
+        paintPlugin (g, channel);
+    }
     g.setColour (channel.getColourValue());
     g.fillRoundedRectangle (header.removeFromLeft (4).withSizeKeepingCentre (4, 16).toFloat(), 2.0f);
     header.removeFromLeft (8);
@@ -348,7 +377,7 @@ void InstrumentPanel::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (12.0f));
     g.setColour (findColour (themeTextDim));
     const int right = presetBox.isVisible() ? previousPreset.getX() - 6 : header.getRight();
-    g.drawText (info != nullptr ? info->displayName : juce::String(), header.withRight (juce::jmax (header.getX(), right)),
+    g.drawText (getProcessorName (channel.getProcessorType()), header.withRight (juce::jmax (header.getX(), right)),
                 juce::Justification::centredLeft);
 }
 
@@ -369,6 +398,7 @@ void InstrumentPanel::resized()
         keyboard.setKeyWidth (juce::jmax (14.0f, static_cast<float> (getWidth()) / 50.0f));
     }
     viewport.setBounds (area.reduced (kSectionGap, 0));
+    openButton.setBounds (area.withSizeKeepingCentre (kOpenButtonWidth, kOpenButtonHeight).translated (0, kPluginTextHeight / 2));
     layoutSections();
 }
 

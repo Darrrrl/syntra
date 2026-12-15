@@ -1,6 +1,7 @@
 #include "ui/AutomationTargets.h"
 
 #include "engine/BuiltinProcessor.h"
+#include "ui/PluginLibrary.h"
 #include "ui/ProcessorEdit.h"
 
 #include <cmath>
@@ -233,9 +234,7 @@ juce::String describeTarget (UiContext& context, const juce::String& target)
         const MixerInsert insert = context.project.getInsert (parsed.insert);
         if (parsed.slot >= 0 && insert.isValid() && insert.getSlot (parsed.slot).isValid())
         {
-            const juce::String type = insert.getSlot (parsed.slot).getProcessorType();
-            const BuiltinInfo* info = findBuiltin (builtinTypeIdFrom (type));
-            what = (info != nullptr ? info->displayName : type.fromLastOccurrenceOf (":", false, false)) + " " + what;
+            what = getProcessorName (insert.getSlot (parsed.slot).getProcessorType()) + " " + what;
         }
         return (insert.isValid() ? insert.getName() : TRANS ("Mixer")) + ": " + what;
     }

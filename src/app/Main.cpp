@@ -15,6 +15,7 @@
 #include "ui/HorizontalScroll.h"
 #include "ui/Localisation.h"
 #include "ui/MainComponent.h"
+#include "ui/PluginLibrary.h"
 #include "ui/StartPage.h"
 #include "ui/SyntraLookAndFeel.h"
 
@@ -249,6 +250,7 @@ public:
         mainWindow->setVisible (true);
         mainWindow->maximise();
         mainWindow->focusContent();
+        findPlugins();
 
         const juce::String path = commandLine.unquoted().trim();
         if (path.endsWithIgnoreCase (io::kProjectExtension))
@@ -263,7 +265,10 @@ public:
     void shutdown() override
     {
         if (settings != nullptr)
+        {
+            PluginLibrary::getInstance().shutDown();
             PluginManager::getInstance().saveTo (*settings);
+        }
         mcpServer.stop();
         mcp::setHost (nullptr);
         saveDeviceState();
@@ -647,6 +652,20 @@ private:
         }
 
         whenChangesAreHandled (songs[index]->id, [this, index] { quitFrom (index + 1); });
+    }
+
+    void findPlugins()
+    {
+        PluginLibrary& library = PluginLibrary::getInstance();
+        library.onFinished = [this]
+        {
+            PluginManager::getInstance().saveTo (*settings);
+            settings->save();
+        };
+        if (preferences.findsPlugins)
+        {
+            library.scan (preferences.pluginFolders);
+        }
     }
 
     void changePreferences (const Preferences& changed)

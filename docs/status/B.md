@@ -33,9 +33,11 @@
 
 - `b/automation`: automation curves. A right click on a knob or fader (rack, mixer, master volume, tempo, instruments, effects) offers reset, "Automate" and connecting a MIDI knob (`showTargetMenu`, `attachTarget`); Alt+click resets. "Automate" places a curve with the current value on a free track. In the playlist a right click adds a point, points and the rings between them can be dragged (`AutomationCurve`), a double click opens a bigger editor with ready-made curves (`AutomationProperties`). `AutomationFollower` gives the views the played value of volume, pan and tempo. Sampler and synth read their parameters through `ParamRef`, so they follow automation. Open: issue #53 (the engine bends cut segments differently).
 
+- `b/plugins` (issue #23, builds on `b/automation`): `PluginLibrary` searches plugins in the background (at start, or from the new settings page `PluginSettings`), the browser and the add menus list them once per name (VST3 preferred). `PluginView` shows the plugin's own window, or generic controls; `EffectWindows` opens it for channels and mixer slots. Plugin changes are undoable. Still to do: unit tests, a hand check of the settings page and of songs with a missing plugin. Plugin automation waits for issue #54.
+
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
-- UI still missing: sends, plugin windows and scanning (issue #23), recording settings (issue #41).
+- UI still missing: sends, recording settings (issue #41).
 - A content installer that unpacks downloaded packs into `SYNTRA/Sounds`.
 
 ## Known issues

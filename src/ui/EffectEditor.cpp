@@ -18,7 +18,7 @@ namespace
 } // namespace
 
 EffectEditor::EffectEditor (UiContext& c, int insert, int slot)
-    : ModelView (c)
+    : ProcessorView (c, {{}, insert, slot})
     , insertIndex (insert)
     , slotIndex (slot)
     , power (TRANS ("Effect on or off"), themeMeter)
@@ -127,7 +127,7 @@ void EffectEditor::commitChange()
 void EffectEditor::modelChanged()
 {
     const Slot slot = findSlot();
-    if (!slot.isValid())
+    if (!slot.isValid() || !shows (slot.getProcessorType()))
     {
         juce::NullCheckedInvocation::invoke (onRemoved);
         return;
@@ -392,6 +392,12 @@ juce::Rectangle<int> EffectEditor::getPreferredSize()
     const int displayHeight = display != nullptr ? display->getPreferredHeight() + kMargin : 0;
     const int sidechainHeight = sidechainBox.isVisible() ? kSidechainHeight : 0;
     return {width, kHeaderHeight + displayHeight + controls.arrange (width - kMargin * 2) + sidechainHeight + kMargin};
+}
+
+juce::Rectangle<int> EffectEditor::getSmallestSize()
+{
+    const juce::Rectangle<int> size = getPreferredSize();
+    return {size.getWidth() * 2 / 3, size.getHeight() * 2 / 3};
 }
 
 void EffectEditor::paint (juce::Graphics& g) { g.fillAll (findColour (themePanel)); }

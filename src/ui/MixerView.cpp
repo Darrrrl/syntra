@@ -4,6 +4,7 @@
 #include "ui/Assets.h"
 #include "ui/AutomationTargets.h"
 #include "ui/DeletionEffect.h"
+#include "ui/PluginLibrary.h"
 
 namespace syntra
 {
@@ -14,12 +15,6 @@ namespace
     constexpr int kSlotRackWidth = 190;
     constexpr int kSlotHeight = 26;
     constexpr int kBypassWidth = 24;
-
-    juce::String getSlotName (const Slot& slot)
-    {
-        const BuiltinInfo* info = findBuiltin (builtinTypeIdFrom (slot.getProcessorType()));
-        return info != nullptr ? info->displayName : slot.getProcessorType().fromLastOccurrenceOf (":", false, false);
-    }
 } // namespace
 
 class MixerStrip final : public juce::Component, public juce::DragAndDropTarget
@@ -372,8 +367,11 @@ private:
         if (!slot.isValid())
             return;
 
-        g.setColour (findColour (slot.isBypassed() ? themeTextDim : themeText));
-        g.drawText (getSlotName (slot), area.withTrimmedLeft (24.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
+        const bool isMissing =
+            isPluginType (slot.getProcessorType()) && context.engine.getSlotProcessor (context.getSelectedInsert(), index) == nullptr;
+        g.setColour (findColour (isMissing ? themeWarning : (slot.isBypassed() ? themeTextDim : themeText)));
+        g.drawText (getProcessorName (slot.getProcessorType()) + (isMissing ? " (" + TRANS ("missing") + ")" : juce::String()),
+                    area.withTrimmedLeft (24.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
         const juce::Rectangle<float> led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({area.getRight() - 14.0f, area.getCentreY()});
         g.setColour (findColour (slot.isBypassed() ? themeBackground : themeMeter));
         g.fillEllipse (led);
@@ -401,30 +399,29 @@ private:
         const juce::Component::SafePointer<SlotRack> self (this);
         const int insertIndex = context.getSelectedInsert();
         const Slot current = getInsert().getSlot (index);
+        const std::function<void (const juce::String&)> choose = [self, insertIndex, index] (const juce::String& type)
+        {
+            if (self == nullptr)
+                return;
+
+            UiContext& target = self->context;
+            if (target.project.getInsert (insertIndex).getSlot (index).getProcessorType() != type)
+            {
+                target.project.getInsert (insertIndex).setSlotProcessor (index, type, target.beginEdit (TRANS ("Add effect")));
+            }
+            juce::NullCheckedInvocation::invoke (target.openEffect, insertIndex, index);
+        };
+
         juce::PopupMenu effects;
         for (const BuiltinInfo& info : getBuiltins())
         {
             if (info.kind != ProcessorKind::Effect)
                 continue;
 
-            effects.addItem (
-                info.displayName, true, current.isValid() && builtinTypeIdFrom (current.getProcessorType()) == info.typeId,
-                [self, insertIndex, index, type = makeBuiltinProcessorType (info.typeId)]
-                {
-                    if (self != nullptr)
-                    {
-                        UiContext& target = self->context;
-                        if (target.project.getInsert (insertIndex).getSlot (index).getProcessorType() == type)
-                        {
-                            self->open (index);
-                            return;
-                        }
-
-                        target.project.getInsert (insertIndex).setSlotProcessor (index, type, target.beginEdit (TRANS ("Add effect")));
-                        juce::NullCheckedInvocation::invoke (target.openEffect, insertIndex, index);
-                    }
-                });
+            effects.addItem (info.displayName, true, current.isValid() && builtinTypeIdFrom (current.getProcessorType()) == info.typeId,
+                             [choose, type = makeBuiltinProcessorType (info.typeId)] { choose (type); });
         }
+        addPluginMenu (effects, Asset::Kind::Effect, [choose] (const Asset& asset) { choose (asset.value); });
         if (effects.getNumItems() == 0)
         {
             effects.addItem (TRANS ("No effects available yet"), false, false, nullptr);

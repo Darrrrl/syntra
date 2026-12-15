@@ -50,6 +50,8 @@ private:
     void stepPreset (int offset);
     void layoutSections();
     std::vector<KeyTarget> getKeyTargets();
+    bool showsPlugin() const;
+    void paintPlugin (juce::Graphics& g, const Channel& channel);
 
     juce::String channelId;
     juce::String typeId;
@@ -59,6 +61,7 @@ private:
     juce::ComboBox presetBox;
     IconButton previousPreset;
     IconButton nextPreset;
+    juce::TextButton openButton;
     juce::MidiKeyboardState keyboardState;
     juce::MidiKeyboardComponent keyboard;
     juce::String playingChannel;

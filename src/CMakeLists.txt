@@ -95,6 +95,9 @@ add_library(syntra-ui STATIC
     ui/PanGesture.cpp
     ui/ParameterControls.cpp
     ui/PatternProperties.cpp
+    ui/PluginLibrary.cpp
+    ui/PluginSettings.cpp
+    ui/PluginView.cpp
     ui/PianoRoll.cpp
     ui/ToggleSweep.cpp
     ui/VelocityLfo.cpp

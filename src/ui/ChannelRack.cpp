@@ -5,6 +5,7 @@
 #include "ui/ChannelActions.h"
 #include "ui/DeletionEffect.h"
 #include "ui/ObjectActions.h"
+#include "ui/PluginLibrary.h"
 
 namespace syntra
 {
@@ -1818,6 +1819,14 @@ void ChannelRack::showAddMenu()
                       });
     }
 
+    addPluginMenu (menu, Asset::Kind::Instrument,
+                   [self] (const Asset& asset)
+                   {
+                       if (self != nullptr)
+                       {
+                           addAssetChannel (self->context, asset, self->context.beginEdit (TRANS ("Add channel")));
+                       }
+                   });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addButton));
 }
 } // namespace syntra

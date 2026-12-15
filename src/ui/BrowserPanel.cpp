@@ -1,8 +1,9 @@
 #include "ui/BrowserPanel.h"
 
 #include "engine/ProcessorRegistry.h"
-#include "ui/Assets.h"
+#include "hosting/PluginManager.h"
 #include "ui/ObjectActions.h"
+#include "ui/PluginLibrary.h"
 #include "ui/Theme.h"
 
 namespace syntra
@@ -204,12 +205,14 @@ BrowserPanel::BrowserPanel (UiContext& c)
         addAndMakeVisible (child);
     }
 
+    PluginManager::getInstance().getKnownPluginList().addChangeListener (this);
     shownProject = describeProject();
     rebuild();
 }
 
 BrowserPanel::~BrowserPanel()
 {
+    PluginManager::getInstance().getKnownPluginList().removeChangeListener (this);
     search.removeKeyListener (this);
     tree.setRootItem (nullptr);
 }
@@ -422,6 +425,59 @@ void BrowserPanel::rebuild()
     }
 }
 
+void BrowserPanel::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    if (tab == Tab::Assets)
+    {
+        rebuild();
+    }
+}
+
+void BrowserPanel::buildPlugins (juce::TreeViewItem& category, Asset::Kind kind, const juce::String& filter)
+{
+    const bool isInstrument = kind == Asset::Kind::Instrument;
+    const juce::Colour colour = isInstrument ? kInstrumentColour : kEffectColour;
+    const std::vector<Asset> assets = getPluginAssets (kind);
+    if (assets.empty())
+    {
+        if (filter.isEmpty())
+        {
+            BrowserItem* item = new BrowserItem (TRANS ("Add plugins") + "...", colour.withAlpha (0.5f));
+            item->onOpen = [this] { juce::NullCheckedInvocation::invoke (context.showPluginSettings); };
+            item->onSelect = item->onOpen;
+            category.addSubItem (item);
+        }
+        return;
+    }
+
+    juce::TreeViewItem* parent = &category;
+    if (filter.isEmpty())
+    {
+        parent = new BrowserItem (TRANS ("Plugins"), colour);
+        category.addSubItem (parent);
+    }
+    for (const Asset& asset : assets)
+    {
+        if (!matches (asset.name, filter))
+            continue;
+
+        BrowserItem* item = new BrowserItem (asset.name, colour);
+        item->asset = asset;
+        item->onOpen = [this, asset, isInstrument]
+        {
+            if (isInstrument)
+            {
+                addToRack (context, asset);
+            }
+            else
+            {
+                addToMixer (context, asset);
+            }
+        };
+        parent->addSubItem (item);
+    }
+}
+
 void BrowserPanel::buildAssets (const juce::String& filter)
 {
     BrowserItem* instruments = addCategory (*root, TRANS ("Instruments"), kInstrumentColour);
@@ -445,10 +501,8 @@ void BrowserPanel::buildAssets (const juce::String& filter)
         }
         (isInstrument ? instruments : effects)->addSubItem (item);
     }
-    if (effects->getNumSubItems() == 0 && filter.isEmpty())
-    {
-        effects->addSubItem (new BrowserItem (TRANS ("No effects available yet"), juce::Colours::transparentBlack));
-    }
+    buildPlugins (*instruments, Asset::Kind::Instrument, filter);
+    buildPlugins (*effects, Asset::Kind::Effect, filter);
 
     BrowserItem* sounds = addCategory (*root, TRANS ("Sounds"), kSoundColour);
     juce::Array<juce::File> folders = getSoundsFolder().findChildFiles (juce::File::findDirectories, false);

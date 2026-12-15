@@ -1,5 +1,6 @@
 #include "ui/SettingsView.h"
 
+#include "ui/PluginSettings.h"
 #include "ui/Theme.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -249,6 +250,7 @@ SettingsView::SettingsView (juce::AudioDeviceManager& manager, const Preferences
     addPage (TRANS ("General"), createGeneralPage());
     addPage (TRANS ("Recording"), createRecordingPage());
     addPage (TRANS ("Audio"), std::make_unique<juce::AudioDeviceSelectorComponent> (deviceManager, 0, 2, 0, 2, true, false, true, false));
+    addPage (TRANS ("Plugins"), createPluginPage());
     addPage (TRANS ("Graphics"), createGraphicsPage());
     setSize (kNavigationWidth + 560, 640);
     showPage (Page::General);
@@ -400,6 +402,18 @@ std::unique_ptr<juce::Component> SettingsView::createRecordingPage()
     return page;
 }
 
+std::unique_ptr<juce::Component> SettingsView::createPluginPage()
+{
+    std::unique_ptr<PluginSettings> page = std::make_unique<PluginSettings> (preferences.findsPlugins, preferences.pluginFolders);
+    page->onChanged = [this] (bool searchesAtStart, const juce::StringArray& folders)
+    {
+        preferences.findsPlugins = searchesAtStart;
+        preferences.pluginFolders = folders;
+        changed();
+    };
+    return page;
+}
+
 std::unique_ptr<juce::Component> SettingsView::createGraphicsPage()
 {
     std::unique_ptr<OptionsPage> page = std::make_unique<OptionsPage>();
@@ -441,6 +455,11 @@ void SettingsView::resetPage (Page page)
     case Page::Audio:
         resetAudio();
         return;
+    case Page::Plugins:
+        preferences.findsPlugins = defaults.findsPlugins;
+        preferences.pluginFolders = defaults.pluginFolders;
+        replacePage (page, createPluginPage());
+        break;
     case Page::Graphics:
         preferences.scalePercent = defaults.scalePercent;
         replacePage (page, createGraphicsPage());

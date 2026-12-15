@@ -148,6 +148,7 @@ Channel addAssetChannel (UiContext& context, const Asset& asset, juce::UndoManag
     if (asset.kind == Asset::Kind::Instrument)
     {
         juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::Instrument);
+        juce::NullCheckedInvocation::invoke (context.openInstrument, channel.getId());
     }
     return channel;
 }
