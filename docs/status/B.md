@@ -36,10 +36,10 @@
 - `b/plugins` (issue #23, builds on `b/automation`): `PluginLibrary` searches plugins in the background (at start, or from the new settings page `PluginSettings`), the browser and the add menus list them once per name (VST3 preferred). `PluginView` shows the plugin's own window, or generic controls; `EffectWindows` opens it for channels and mixer slots. Plugin changes are undoable. Plugin automation waits for issue #54.
 
 - `b/recording` (issue #41, builds on `b/plugins`): two audio inputs are opened, the mixer's slot list has an input row (`AudioInputs`), arming opens the default input if none is open and explains monitoring once, `LiveTakes` draws the running take in the playlist, an armed insert makes play start in song mode, and takes are saved in `<project folder>/Recordings`.
+- `b/routing` (builds on `b/recording`): every mixer strip shows an arrow and a send knob for the selected track (`Routing`), right click sends only there or as sidechain, the slot list has an output menu. Connections that would form a circle are greyed out.
 
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
-- UI still missing: sends.
 - A content installer that unpacks downloaded packs into `SYNTRA/Sounds`.
 
 ## Known issues

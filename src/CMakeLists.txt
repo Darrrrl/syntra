@@ -109,6 +109,7 @@ add_library(syntra-ui STATIC
     ui/ProjectLibrary.cpp
     ui/LiveTakes.cpp
     ui/Recording.cpp
+    ui/Routing.cpp
     ui/Scale.cpp
     ui/SettingsView.cpp
     ui/SongTabs.cpp

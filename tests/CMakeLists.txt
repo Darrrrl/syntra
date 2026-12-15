@@ -23,6 +23,7 @@ add_executable(syntra-tests
     ui/MetronomeTests.cpp
     ui/PanelTests.cpp
     ui/PluginTests.cpp
+    ui/RoutingTests.cpp
     ui/StartPageTests.cpp
     fx/EffectsTests.cpp
     hosting/HostingTests.cpp)
