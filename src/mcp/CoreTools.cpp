@@ -349,17 +349,50 @@ namespace
                          routes.add (
                              O().set ("to", r.getTargetInsert()).set ("level", round3 (r.getLevel())).set ("sidechain", r.isSidechain()));
                      for (auto& s : ins.getSlots())
-                         slots.add (
-                             O().set ("slot", s.getIndex()).set ("processorType", s.getProcessorType()).set ("bypass", s.isBypassed()));
+                     {
+                         auto slot =
+                             O().set ("slot", s.getIndex()).set ("processorType", s.getProcessorType()).set ("bypass", s.isBypassed());
+                         if (auto* proc = host().getEngine().getSlotProcessor (ins.getIndex(), s.getIndex()))
+                             slot.set ("latencySamples", proc->getLatencySamples()); // compensated by the engine
+                         slots.add (slot);
+                     }
                      list.add (O().set ("index", ins.getIndex())
                                    .set ("name", ins.getName())
                                    .set ("volume", round3 (ins.getVolume()))
                                    .set ("pan", round3 (ins.getPan()))
                                    .set ("mute", ins.isMuted())
+                                   .set ("armed", ins.isArmed())
+                                   .set ("input", ins.getInputDevice())
                                    .set ("routes", routes)
                                    .set ("slots", slots));
                  }
                  return ToolResult::json (O().set ("inserts", list));
+             });
+
+        add ("arm_insert",
+             "Arm a mixer insert (1..) for audio recording and choose its input. While recording is armed (set_recording) and the "
+             "song plays, each armed insert records its input into a WAV file; when the transport stops it becomes an audio "
+             "clip on the playlist. Armed inserts also let you hear the input.",
+             schemaObject ({{"insert", schemaInteger ("Insert index (not 0, the master)")},
+                            {"armed", schemaBoolean ("Armed for recording")},
+                            {"input", schemaString ("Device inputs: \"1-2\" stereo (default), \"3\" mono input 3, \"3-4\"")}},
+                           {"insert", "armed"}),
+             true,
+             [] (const juce::var& args)
+             {
+                 const int index = (int) number (args, "insert", -1);
+                 if (index < 1)
+                     fail ("insert must be 1 or higher (the master cannot record)");
+                 auto ins = project().getInsert (index);
+                 if (!ins.isValid())
+                     fail ("No mixer insert " + juce::String (index));
+                 ins.setArmed ((bool) args["armed"], um());
+                 if (args.hasProperty ("input"))
+                 {
+                     const auto input = text (args, "input").trim();
+                     ins.setInputDevice (input == "1-2" ? juce::String() : input, um());
+                 }
+                 return ToolResult::json (O().set ("insert", index).set ("armed", ins.isArmed()).set ("input", ins.getInputDevice()));
              });
 
         add ("list_processors", "Instruments and effects that can be used as processorType (add_channel) or in mixer slots.",
@@ -407,7 +440,8 @@ namespace
              });
 
         add ("new_project",
-             "Start a new empty project. In the SYNTRA app it opens in a new tab; in syntra-cli serve-mcp it replaces the open project (save first if needed).",
+             "Start a new empty project. In the SYNTRA app it opens in a new tab; in syntra-cli serve-mcp it replaces the open project "
+             "(save first if needed).",
              schemaObject ({{"name", schemaString ("Project name")}, {"bpm", schemaNumber ("Tempo, default 130")}}), false,
              [] (const juce::var& args)
              {
@@ -423,7 +457,9 @@ namespace
                  return ToolResult::text ("Created a new project.");
              });
 
-        add ("open_project", "Open a .snt project file (must be inside the allowed folders, e.g. the user's SYNTRA folder). In the app it opens in a new tab.",
+        add ("open_project",
+             "Open a .snt project file (must be inside the allowed folders, e.g. the user's SYNTRA folder). In the app it opens in a new "
+             "tab.",
              schemaObject ({{"path", schemaString ("Absolute path of the .snt file")}}, {"path"}), false,
              [] (const juce::var& args)
              {
@@ -1145,6 +1181,72 @@ namespace
                  }
                  }
                  return ToolResult::text ("Set " + text (args, "target"));
+             });
+
+        add ("list_controller_mappings", "MIDI controllers (CC) mapped to targets, by MIDI learn or map_controller.", schemaObject ({}),
+             false,
+             [] (const juce::var&)
+             {
+                 juce::Array<juce::var> list;
+                 for (auto& m : project().getControllerMappings())
+                     list.add (O().set ("id", m.getId())
+                                   .set ("device", m.getDeviceName())
+                                   .set ("midiChannel", m.getMidiChannel())
+                                   .set ("cc", m.getCc())
+                                   .set ("target", m.getTarget())
+                                   .set ("min", round3 (m.getMin()))
+                                   .set ("max", round3 (m.getMax())));
+                 return ToolResult::json (O().set ("mappings", list));
+             });
+
+        add ("map_controller",
+             "Map a MIDI controller (CC 0..119) to a target (same targets as set_param). The controller's range moves the target "
+             "between min and max (normalized 0..1: volume = fader, pan 0 = left, tempo 0..1 = 20..300 BPM, pitch = -12..12 "
+             "semitones). Replaces a mapping of the same device, channel and CC.",
+             schemaObject ({{"cc", schemaInteger ("Controller number 0..119")},
+                            {"target", schemaString ("Target, e.g. insert:1/slot:0/param:cutoff")},
+                            {"midiChannel", schemaInteger ("1..16, 0 or omitted = any channel")},
+                            {"device", schemaString ("MIDI input name; omitted = any device")},
+                            {"min", schemaNumber ("Normalized value at controller 0 (default 0)")},
+                            {"max", schemaNumber ("Normalized value at controller 127 (default 1)")}},
+                           {"cc", "target"}),
+             true,
+             [] (const juce::var& args)
+             {
+                 const auto target = text (args, "target");
+                 parseTarget (target); // fails with a helpful message for unknown targets
+                 const int cc = (int) number (args, "cc", -1);
+                 if (cc < 0 || cc > 119)
+                     fail ("cc must be 0..119");
+                 auto m = project().addControllerMapping (text (args, "device"),
+                                                          juce::jlimit (0, 16, (int) number (args, "midiChannel", 0)), cc, target, um());
+                 m.setRange ((float) number (args, "min", 0.0), (float) number (args, "max", 1.0), um());
+                 return ToolResult::json (O().set ("id", m.getId()));
+             });
+
+        add ("remove_controller_mapping", "Remove a MIDI controller mapping by id (see list_controller_mappings).",
+             schemaObject ({{"id", schemaString ("Mapping id")}}, {"id"}), true,
+             [] (const juce::var& args)
+             {
+                 const auto id = text (args, "id");
+                 const auto before = project().getControllerMappings().size();
+                 project().removeControllerMapping (id, um());
+                 if (project().getControllerMappings().size() == before)
+                     fail ("No controller mapping with id " + id);
+                 return ToolResult::text ("Removed");
+             });
+
+        add ("midi_learn",
+             "Map the next MIDI controller that is moved on a connected MIDI device to a target (same targets as set_param). "
+             "Ask the user to move the knob; list_controller_mappings shows the result. An empty target cancels.",
+             schemaObject ({{"target", schemaString ("Target, or empty to cancel")}}, {"target"}), false,
+             [] (const juce::var& args)
+             {
+                 const auto target = text (args, "target");
+                 if (target.isNotEmpty())
+                     parseTarget (target);
+                 host().getEngine().startMidiLearn (target);
+                 return ToolResult::text (target.isEmpty() ? "MIDI learn cancelled" : "Waiting for a MIDI controller for " + target);
              });
 
         add (

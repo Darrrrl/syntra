@@ -16,7 +16,7 @@ Engine::Engine (juce::ValueTree p, juce::UndoManager& um, EngineOptions opts) : 
 
     if (options.openAudioDevice)
     {
-        deviceError = deviceManager.initialiseWithDefaultDevices (0, 2);
+        deviceError = deviceManager.initialiseWithDefaultDevices (2, 2); // inputs for audio recording
         if (deviceError.isNotEmpty())
             DBG ("Audio device error: " << deviceError);
         deviceManager.addAudioCallback (this);
@@ -34,6 +34,7 @@ Engine::Engine (juce::ValueTree p, juce::UndoManager& um, EngineOptions opts) : 
         renderer.setDeviceConfig (options.offlineSampleRate, options.offlineBlockSize);
     }
 
+    recorderThread.startThread();
     rebuildNow();
     startTimerHz (30);
 }
@@ -41,6 +42,13 @@ Engine::Engine (juce::ValueTree p, juce::UndoManager& um, EngineOptions opts) : 
 Engine::~Engine()
 {
     stopTimer();
+    if (audioRecorder != nullptr)
+    {
+        renderer.detachRecorder();
+        if (audioRecorder->hasStarted())
+            finishAudioTake();
+        audioRecorder.reset();
+    }
     audioSources->removeChangeListener (this);
     cancelPendingUpdate();
     project.removeListener (this);
@@ -92,11 +100,21 @@ void Engine::setMetronome (bool b)
 }
 
 // ---- MIDI input and recording --------------------------------------------------------------------
-void Engine::receiveMidi (const juce::MidiMessage& m)
+void Engine::receiveMidi (const juce::MidiMessage& m, const juce::String& deviceName)
 {
     const auto size = m.getRawDataSize();
     if (size < 1 || size > 3 || m.getRawData()[0] >= 0xf0) // no sysex, clock or active sensing
         return;
+    if (m.isController() && m.getControllerNumber() < 120) // 120..127 are channel mode messages
+    {
+        const int channel = m.getChannel(), cc = m.getControllerNumber();
+        if (learning.load() || controllerMapped[(size_t) ((channel - 1) * 128 + cc)].load())
+        {
+            const juce::SpinLock::ScopedLockType lock (controllerLock);
+            controllerEvents.push ({deviceName, channel, cc, m.getControllerValue()});
+            return;
+        }
+    }
     renderer.pushLiveMidi (m.getRawData(), size);
 }
 
@@ -104,6 +122,8 @@ void Engine::timerCallback()
 {
     renderer.collectGarbage();
     consumeRecordedNotes();
+    consumeControllers();
+    updateAudioRecording();
     if (!isRecordingAutomation())
         recordingLanes.clear(); // the take ended
 }
@@ -125,6 +145,13 @@ void Engine::ParamListener::audioProcessorParameterChanged (juce::AudioProcessor
     auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (processor->getParameters()[index]);
     if (ranged != nullptr)
         engine.recordAutomationValue (it->second + "/param:" + ranged->getParameterID(), value);
+}
+
+void Engine::ParamListener::audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details)
+{
+    // a plugin changed its latency: the delay compensation has to be recomputed (may be called from any thread)
+    if (details.latencyChanged)
+        engine.triggerAsyncUpdate();
 }
 
 void Engine::recordAutomationValue (const juce::String& target, float normalized)
@@ -328,8 +355,6 @@ juce::AudioProcessor* Engine::getSlotProcessor (int insert, int slot)
     return it != slotPool.end() ? it->second.processor.get() : nullptr;
 }
 
-void Engine::startMidiLearn (const juce::String& target) { juce::ignoreUnused (target); } // M4
-
 // ---- snapshot building -------------------------------------------------------------------------
 void Engine::syncEntry (PoolEntry& entry, const juce::String& processorType, const juce::String& state, double rate)
 {
@@ -454,6 +479,7 @@ std::unique_ptr<RenderSnapshot> Engine::buildSnapshot()
         r.muted = ch.isMuted() || (anySolo && !ch.isSolo());
         auto insertIt = insertPosForIndex.find (ch.getMixerInsert());
         r.insertPos = insertIt != insertPosForIndex.end() ? insertIt->second : 0;
+        r.latency = juce::jmax (0, r.processor->getLatencySamples());
         r.scratch.setSize (juce::jmax (2, r.processor->getTotalNumInputChannels(), r.processor->getTotalNumOutputChannels()),
                            kInternalBlockSize);
         r.midi.ensureSize (4096);
@@ -471,6 +497,7 @@ std::unique_ptr<RenderSnapshot> Engine::buildSnapshot()
     buildAutomations (view, playMap, insertPosForIndex, *snap);
     buildAudioClips (view, insertPosForIndex, *snap);
     prepareStretches (*snap);
+    computeDelayCompensation (*snap);
     snap->resumesNotes = hasUnmutedClips (view);
     return snap;
 }
@@ -651,6 +678,12 @@ void Engine::buildMixer (const Project& view, RenderSnapshot& snap)
         const bool muted = ins.isMuted() || (!isMaster && anySolo && !ins.isSolo());
         posForIndex[ins.getIndex()] = (int) snap.inserts.size();
         auto render = makeRender (ins.getIndex(), ins.getVolume(), ins.getPan(), muted);
+        if (ins.isArmed() && !isMaster)
+        {
+            const auto input = InputChannels::parse (ins.getInputDevice());
+            render.inputLeft = input.left;
+            render.inputRight = input.right;
+        }
 
         auto slots = ins.getSlots();
         std::sort (slots.begin(), slots.end(), [] (const Slot& a, const Slot& b) { return a.getIndex() < b.getIndex(); });
@@ -663,6 +696,7 @@ void Engine::buildMixer (const Project& view, RenderSnapshot& snap)
             sr.processor = it->second.processor;
             sr.thirdParty = dynamic_cast<BuiltinProcessor*> (sr.processor.get()) == nullptr;
             sr.mix = slot.getMix();
+            sr.latency = juce::jmax (0, sr.processor->getLatencySamples());
             sr.dry.setSize (2, kInternalBlockSize);
             sr.work.setSize (juce::jmax (2, sr.processor->getTotalNumInputChannels(), sr.processor->getTotalNumOutputChannels()),
                              kInternalBlockSize);
@@ -742,7 +776,11 @@ void Engine::buildMixer (const Project& view, RenderSnapshot& snap)
 void Engine::rebuildNow()
 {
     cancelPendingUpdate();
+    updateMappedControllers();
     renderer.publish (buildSnapshot());
+    auto snapshot = buildSnapshot();
+    outputLatency = snapshot->outputLatency;
+    renderer.publish (std::move (snapshot));
 }
 
 void Engine::renderOffline (juce::AudioBuffer<float>& buffer)
@@ -755,13 +793,14 @@ void Engine::renderOffline (juce::AudioBuffer<float>& buffer)
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     renderer.setDeviceConfig (device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+    recordingLatency = device->getInputLatencyInSamples() + device->getOutputLatencyInSamples();
     triggerAsyncUpdate(); // processors get re-prepared on the message thread; output is silent until then
 }
 
-void Engine::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputChannelData, int numOutputChannels,
-                                               int numSamples, const juce::AudioIODeviceCallbackContext&)
+void Engine::audioDeviceIOCallbackWithContext (const float* const* inputChannelData, int numInputChannels, float* const* outputChannelData,
+                                               int numOutputChannels, int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
-    renderer.process (outputChannelData, numOutputChannels, numSamples);
+    renderer.process (inputChannelData, numInputChannels, outputChannelData, numOutputChannels, numSamples);
 }
 
 // ---- model listener ----------------------------------------------------------------------------

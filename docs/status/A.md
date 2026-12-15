@@ -43,8 +43,23 @@
 - RTSan: calls into hosted plugins are excluded (`SYNTRA_RTSAN_UNCHECKED_SCOPE`); SYNTRA's own code stays checked.
 - Channel scratch buffers sized for plugins with more than 2 channels.
 
+## M4 part 3 (PR a/m4-pdc)
+- Plugin delay compensation (`src/engine/Pdc.*`): every path (channel → insert, audio clips, sends, sidechain inputs,
+  dry signal of a slot with mix < 1) is delayed so all of them reach the master together. Recomputed when a plugin
+  reports a new latency. Delay rings survive snapshot swaps when the delay stays the same.
+- MCP `list_mixer`: `latencySamples` per slot.
+- CI: docs-only PRs get the required check names (they could never merge before), PR #33.
+
+## M4 part 4 (PR a/m4-audio-recording)
+- Audio recording: with recording armed, every armed insert (not the master) records its device input (`inputDevice`:
+  "" = 1-2, "3" mono, "3-4") while the song plays; on stop each take becomes an AUDIO_FILE + audio clip on a free track,
+  routed to that insert, one undo step "Record audio". Takes are shifted by the device round-trip latency plus the plugin
+  delay compensation. Files go to `Music/SYNTRA/Recordings` (`Engine::setRecordingFolder`). Armed inserts monitor the input.
+- The audio thread copies the input into lock-free FIFOs; a background thread writes 24-bit WAV.
+- The engine opens 2 inputs on the default device. MCP: `arm_insert`; `list_mixer` shows `armed`/`input`.
+
 ## Next
-- Plugin GUIs (VST3/LV2 via JUCE editors work; CLAP GUI embedding), plugin delay compensation, audio clips + recording, MIDI learn.
+- MIDI learn (PR #39), CLAP GUI embedding.
 - Later: automation in pattern mode, time-signature changes in the song.
 
 ## Notes for Session B
@@ -56,4 +71,5 @@
 
 ## Known issues
 - Recording works in pattern mode; in song mode notes go into the current pattern at the position modulo its length.
-- `getSlotProcessor`, `startMidiLearn` and sidechain routes come with M3/M4.
+- `startMidiLearn` comes with M4. The output is delayed by the total plugin latency; the playhead display does not
+  subtract it yet.

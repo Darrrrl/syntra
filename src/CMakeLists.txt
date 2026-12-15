@@ -5,10 +5,14 @@ add_library(syntra-core STATIC
     engine/BuiltinProcessor.cpp
     engine/ProcessorRegistry.cpp
     engine/TestToneInstrument.cpp
+    engine/Pdc.cpp
     engine/Renderer.cpp
     engine/Sequence.cpp
     engine/AudioSources.cpp
     engine/AudioClips.cpp
+    engine/Controllers.cpp
+    engine/AudioRecorder.cpp
+    engine/AudioRecording.cpp
     engine/Engine.cpp
     engine/FakeEngine.cpp
     hosting/PluginManager.cpp

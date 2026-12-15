@@ -53,8 +53,12 @@ public:
     void renderOffline (juce::AudioBuffer<float>& buffer);
     Renderer& getRenderer() noexcept { return renderer; }
     juce::String getDeviceError() const { return deviceError; }
-    /** Feeds a message as if it came from a MIDI keyboard (any thread). */
-    void receiveMidi (const juce::MidiMessage&);
+    /** Feeds a message as if it came from a MIDI keyboard (any thread). Controllers that are mapped (or being
+        learned) go to their targets instead of the selected channel. */
+    void receiveMidi (const juce::MidiMessage&, const juce::String& deviceName = {});
+    /** Applies the controller movements received since the last call (normally done by a timer). Message thread. */
+    void consumeControllers();
+    bool isLearningMidi() const noexcept { return learning.load(); }
     /** Turns recorded keyboard events into notes now (normally done by a timer). Message thread. */
     void consumeRecordedNotes();
 
@@ -92,7 +96,26 @@ private:
 
     void handleAsyncUpdate() override { rebuildNow(); }
     void timerCallback() override;
-    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m) override { receiveMidi (m); }
+    void handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& m) override
+    {
+        receiveMidi (m, source != nullptr ? source->getName() : juce::String());
+    }
+
+    // MIDI learn and controller mappings (Controllers.cpp)
+    struct ControllerEvent
+    {
+        juce::String device;
+        int channel = 1; // 1..16
+        int cc = 0;
+        int value = 0;
+    };
+    SpscQueue<ControllerEvent, 1024> controllerEvents; // MIDI threads -> message thread (producers take controllerLock)
+    juce::SpinLock controllerLock;
+    std::array<std::atomic<bool>, 16 * 128> controllerMapped{}; // [channel0 * 128 + cc]: some mapping uses it
+    std::atomic<bool> learning{false};
+    juce::String learnTarget; // message thread
+    void updateMappedControllers();
+    void applyController (const juce::String& target, float normalized);
 
     struct PendingNote
     {
@@ -118,7 +141,7 @@ private:
     {
         explicit ParamListener (Engine& e) : engine (e) {}
         void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float value) override;
-        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override;
         Engine& engine;
     };
     friend struct ParamListener;
@@ -137,7 +160,28 @@ public:
     /** Records one value change (normalized 0..1) for a target at the playhead. Message thread. */
     void recordAutomationValue (const juce::String& target, float normalized);
 
+    // ---- audio recording (AudioRecording.cpp) ------------------------------------------------------
+    /** Where recorded takes are written (default: Music/SYNTRA/Recordings). */
+    void setRecordingFolder (const juce::File& folder) { recordingFolder = folder; }
+    juce::File getRecordingFolder() const { return recordingFolder; }
+    /** Renders offline with `input` as the device input (tests). */
+    void renderOffline (juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& input);
+    /** Prepares a take while recording is armed and inserts are armed; turns a finished take into audio clips.
+        Normally called by the engine timer. Message thread. */
+    void updateAudioRecording();
+    /** Latency between output and input (samples) that recorded takes are shifted by. */
+    void setRecordingLatency (int samples) { recordingLatency = samples; }
+
 private:
+    void finishAudioTake();
+    juce::TimeSliceThread recorderThread{"SYNTRA recorder"};
+    std::unique_ptr<AudioRecorder> audioRecorder;
+    std::vector<std::pair<int, juce::String>> recorderInserts; // (insert index, inputDevice) the prepared take records
+    juce::File recordingFolder =
+        juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SYNTRA").getChildFile ("Recordings");
+    std::atomic<int> recordingLatency{0};
+    int outputLatency = 0; // plugin delay compensation of the last snapshot (message thread)
+
     std::map<juce::String, PoolEntry> channelPool;     // message thread only
     std::map<std::pair<int, int>, PoolEntry> slotPool; // (insert index, slot index) -> effect; message thread only
     juce::String deviceError;

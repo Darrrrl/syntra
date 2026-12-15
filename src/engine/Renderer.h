@@ -3,8 +3,10 @@
 // so it can be driven by a device callback, the CLI renderer or tests.
 
 #include "engine/AudioClips.h"
+#include "engine/AudioRecorder.h"
 #include "engine/BuiltinProcessor.h"
 #include "engine/EngineFacade.h"
+#include "engine/Pdc.h"
 #include "engine/Sequence.h"
 #include "engine/SpscQueue.h"
 
@@ -33,6 +35,8 @@ struct RenderSnapshot
         juce::int64 clipStart = -1;
         float volume = 0.8f, pan = 0.0f;  // fader and pan (automation recomputes the gains from these)
         int insertPos = 0;                // position in `inserts`
+        int latency = 0;                  // reported by the processor (samples)
+        PdcDelay pdc;                     // lines the channel up with the slowest path into its insert
         juce::AudioBuffer<float> scratch; // preallocated to maxBlockSize
         juce::MidiBuffer midi;            // preallocated
     };
@@ -45,6 +49,8 @@ struct RenderSnapshot
         juce::AudioBuffer<float> dry;  // preallocated (2 x maxBlockSize), used when mix < 1
         juce::AudioBuffer<float> work; // preallocated (max(in, out) channels x maxBlockSize)
         juce::MidiBuffer midi;         // effects get an empty MIDI buffer; preallocated
+        int latency = 0;               // reported by the processor (samples)
+        PdcDelay dryPdc;               // delays the dry signal by the slot's latency (used when mix < 1)
     };
 
     struct InsertRender
@@ -59,6 +65,18 @@ struct RenderSnapshot
         std::vector<std::pair<int, float>> sidechainSources; // (source position, gain) feeding the slots' sidechain input
         juce::AudioBuffer<float> sidechain;                  // preallocated when there are sidechain sources
         juce::AudioBuffer<float> buffer;                     // preallocated to maxBlockSize
+
+        // plugin delay compensation
+        int latency = 0;                    // sum of the slots' latencies
+        int inputLatency = 0;               // latency of the slowest path into this insert
+        std::vector<PdcDelay> sendPdc;      // parallel to `sends`
+        std::vector<PdcDelay> sidechainPdc; // parallel to `sidechainSources`
+        PdcDelay clipPdc;                   // audio clips have no latency: delayed by inputLatency
+        juce::AudioBuffer<float> clipInput; // audio clips render here when clipPdc is active; preallocated
+        juce::AudioBuffer<float> delayed;   // scratch for delayed sends/sidechain; preallocated when needed
+
+        // armed for recording: the device input is heard through this insert (zero-based device channels, -1 = none)
+        int inputLeft = -1, inputRight = -1;
     };
 
     double sampleRate = 48000.0;
@@ -71,6 +89,7 @@ struct RenderSnapshot
     CompiledSequence patternSequence;  // current pattern (pattern mode)
     CompiledSequence songSequence;     // playlist (song mode)
     juce::int64 liveChannelHash = 0;   // channel that live MIDI input plays (selected channel)
+    int outputLatency = 0;             // samples between the sequencer and the output (plugin delay compensation)
 
     struct AutomationRender
     {
@@ -96,6 +115,10 @@ struct RenderSnapshot
     int beatsPerBar = 4;
     juce::int64 beatTicks = kPpq; // length of one beat (depends on the time signature denominator)
 };
+
+/** Plugin delay compensation: reads the latencies already stored in the snapshot (channels, slots) and
+    sets up the delays so every path reaches the master at the same time. Message thread, before publishing. */
+void computeDelayCompensation (RenderSnapshot& snapshot);
 
 /** The play head the engine gives every processor: tempo, time signature and position of the transport. */
 class EnginePlayHead final : public juce::AudioPlayHead
@@ -189,6 +212,16 @@ public:
     // ---- audio thread --------------------------------------------------------------------------
     /** Renders numSamples into `output` (2 channels). Real-time safe. */
     void process (float* const* output, int numOutputChannels, int numSamples) noexcept SYNTRA_NONBLOCKING;
+    /** Same, with device input: armed inserts monitor it and an attached recorder writes it. The input
+        pointers may alias the output pointers (some devices do that). */
+    void process (const float* const* input, int numInputChannels, float* const* output, int numOutputChannels,
+                  int numSamples) noexcept SYNTRA_NONBLOCKING;
+
+    // ---- audio recording (message thread) ----------------------------------------------------------
+    /** The recorder gets the input of every block while the transport plays in song mode with recording armed. */
+    void attachRecorder (AudioRecorder*) noexcept;
+    /** Detaches the recorder and waits until the audio thread no longer uses it (at most one block). */
+    void detachRecorder() noexcept;
 
     // ---- any thread ----------------------------------------------------------------------------
     TransportState getTransportState() const noexcept;
@@ -209,7 +242,7 @@ private:
     void releaseActiveNotes (RenderSnapshot& target) noexcept;
     void updateMeter (int insert, const float* l, const float* r, int numSamples) noexcept;
     void handleLiveMidi() noexcept;
-    void carryOverState (const RenderSnapshot& from, RenderSnapshot& to) noexcept;
+    void carryOverState (RenderSnapshot& from, RenderSnapshot& to) noexcept;
     void sendNoteValue (RenderSnapshot::ChannelRender& channel, const SeqEvent& event, int controller, int value, int sample) noexcept;
     void sendNoteStretch (RenderSnapshot::ChannelRender& channel, const SeqEvent& event, int sample) noexcept;
     void continueAt (RenderSnapshot& snapshot, const SeqEvent& event) noexcept;
@@ -224,6 +257,15 @@ private:
     std::atomic<RenderSnapshot*> pending{nullptr};
     RenderSnapshot* current = nullptr; // audio thread only
     SpscQueue<RenderSnapshot*, 64> retired;
+
+    void processBlock (float* const* output, int numOutputChannels, int numSamples) noexcept;
+    static constexpr int kMaxInputChannels = 16;
+    static constexpr int kInputBlock = 512;
+    juce::AudioBuffer<float> inputCopy{kMaxInputChannels, kInputBlock}; // audio thread only
+    int numInputs = 0;                                                  // valid channels in inputCopy (audio thread)
+    double blockStartTick = 0.0;                                        // transport position at the start of the block
+    std::atomic<AudioRecorder*> recorder{nullptr};
+    std::atomic<bool> inProcess{false};
 
     std::atomic<PreviewBuffer*> pendingPreview{nullptr};
     PreviewBuffer* preview = nullptr; // audio thread only
