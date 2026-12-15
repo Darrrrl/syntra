@@ -69,6 +69,10 @@ add_library(syntra-ui STATIC
     ui/ChannelActions.cpp
     ui/ChannelRack.cpp
     ui/Controls.cpp
+    ui/AutomationCurve.cpp
+    ui/AutomationFollower.cpp
+    ui/AutomationProperties.cpp
+    ui/AutomationTargets.cpp
     ui/CoverImage.cpp
     ui/Cursors.cpp
     ui/DeletionEffect.cpp

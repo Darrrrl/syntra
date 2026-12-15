@@ -27,6 +27,7 @@ public:
     virtual BuiltinProcessor* getProcessor() const = 0;
     virtual void beginChange (const juce::String& editName, bool continuesEdit) = 0;
     virtual void commitChange() = 0;
+    virtual juce::String getTargetOwner() const = 0;
 };
 
 std::vector<SectionSpec> createGenericSections (const BuiltinProcessor& processor);

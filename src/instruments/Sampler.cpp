@@ -79,7 +79,7 @@ Sampler::Sampler() : BuiltinProcessor (kTypeId, ProcessorKind::Instrument, defau
 {
     for (size_t i = 0; i < parameters.size(); ++i)
     {
-        parameters[i] = apvts.getRawParameterValue (kParameterIds[i]);
+        parameters[i] = paramRef (kParameterIds[i]);
     }
 }
 
@@ -151,7 +151,7 @@ void Sampler::loadExtraState (const juce::ValueTree& extra)
     loadFile (juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File());
 }
 
-float Sampler::parameterValue (size_t index) const noexcept { return parameters[index]->load (std::memory_order_relaxed); }
+float Sampler::parameterValue (size_t index) const noexcept { return parameters[index].load(); }
 
 Sampler::Settings Sampler::readSettings (const Sample& sample) const noexcept
 {

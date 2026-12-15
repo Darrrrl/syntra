@@ -122,7 +122,7 @@ private:
     std::vector<std::unique_ptr<const Variants>> variantSets;
     std::atomic<const Variants*> publishedVariants{nullptr};
     std::atomic<const Variants*> variantsInUse{nullptr};
-    std::array<std::atomic<float>*, 11> parameters{};
+    std::array<ParamRef, 11> parameters{};
     std::array<Voice, kNumVoices> voices{};
     std::array<double, kNumChannels> channelBend{};
     std::array<float, kNumChannels> channelPan{};

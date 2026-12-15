@@ -56,6 +56,11 @@ void ParameterSlider::mouseDown (const juce::MouseEvent& event)
     if (event.mods.isMiddleButtonDown())
         return;
 
+    if (event.mods.isAltDown() && isEnabled() && !dragging)
+    {
+        reset();
+        return;
+    }
     if (!event.mods.isPopupMenu())
     {
         dragModifiers = event.mods;
@@ -78,7 +83,7 @@ void ParameterSlider::mouseDown (const juce::MouseEvent& event)
         return;
     }
 
-    setValue (initialValue, juce::sendNotificationSync);
+    reset();
 }
 
 void ParameterSlider::mouseDrag (const juce::MouseEvent& event)
@@ -87,7 +92,7 @@ void ParameterSlider::mouseDrag (const juce::MouseEvent& event)
         return;
 
     dragModifiers = event.mods;
-    if (getSliderStyle() == LinearVertical)
+    if (getSliderStyle() == LinearVertical && dragging)
     {
         scaledPosition += getScaledDrag (event, lastPosition);
         Slider::mouseDrag (event.withNewPosition (scaledPosition));
@@ -123,7 +128,7 @@ void ParameterSlider::dragEndlessly (const juce::MouseEvent& event)
 
 void ParameterSlider::mouseUp (const juce::MouseEvent& event)
 {
-    if (!dragging && (event.mods.isPopupMenu() || event.mods.isMiddleButtonDown()))
+    if (!dragging)
         return;
 
     if (std::exchange (cursorHidden, false))

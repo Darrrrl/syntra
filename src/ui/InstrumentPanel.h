@@ -44,6 +44,7 @@ private:
     BuiltinProcessor* getProcessor() const override;
     void beginChange (const juce::String& editName, bool continuesEdit) override;
     void commitChange() override;
+    juce::String getTargetOwner() const override { return "channel:" + channelId; }
     void rebuild();
     void refresh();
     void stepPreset (int offset);

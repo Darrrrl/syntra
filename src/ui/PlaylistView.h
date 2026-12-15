@@ -16,6 +16,7 @@ public:
     ~PlaylistView() override;
 
     void renameSelectedPattern();
+    void showAutomation (const juce::String& automationId);
     void toggleStretch();
     bool arrowPressed (juce::Point<int> direction, const juce::ModifierKeys& mods) override;
     bool runCommand (EditCommand command) override;

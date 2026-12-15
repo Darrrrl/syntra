@@ -335,7 +335,7 @@ Synth::Synth() : BuiltinProcessor (kTypeId, ProcessorKind::Instrument, defaultBu
 {
     for (size_t i = 0; i < parameters.size(); ++i)
     {
-        parameters[i] = apvts.getRawParameterValue (kParameters[i].id);
+        parameters[i] = paramRef (kParameters[i].id);
     }
     for (size_t i = 0; i < sine.size(); ++i)
     {
@@ -399,7 +399,7 @@ void Synth::prepareToPlay (double newSampleRate, int)
     lastPitch = -1.0f;
 }
 
-float Synth::parameterValue (size_t index) const noexcept { return parameters[index]->load (std::memory_order_relaxed); }
+float Synth::parameterValue (size_t index) const noexcept { return parameters[index].load(); }
 
 Synth::EnvelopeSettings Synth::readEnvelope (size_t firstIndex) const noexcept
 {

@@ -102,6 +102,15 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
     effectWindows.onKeyPressed = [this] (const juce::KeyPress& key) { return keyPressed (key); };
     effectWindows.onKeyStateChanged = [this] (bool isKeyDown) { return keyStateChanged (isKeyDown); };
     context.openEffect = [this] (int insert, int slot) { effectWindows.open (insert, slot); };
+    context.showAutomation = [this] (const juce::String& automationId)
+    {
+        workspace.showPanel (PanelId::Playlist);
+        PlaylistView* playlist = dynamic_cast<PlaylistView*> (workspace.getContent (PanelId::Playlist));
+        if (playlist != nullptr)
+        {
+            playlist->showAutomation (automationId);
+        }
+    };
     context.showPanel = [this] (PanelId id) { workspace.showPanel (id); };
     toolbar.onTogglePanel = [this] (PanelId id) { workspace.togglePanel (id); };
 

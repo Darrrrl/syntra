@@ -1,5 +1,6 @@
 #include "ui/ParameterControls.h"
 
+#include "ui/AutomationTargets.h"
 #include "ui/ProcessorEdit.h"
 
 namespace syntra
@@ -148,6 +149,7 @@ public:
             return current != nullptr ? formatParameter (*current, static_cast<float> (value)) : juce::String();
         };
         knob.setEditsImmediately (true);
+        attachTarget (p.context, knob, [this] { return panel.host.getTargetOwner() + "/param:" + parameterId; });
         knob.onDragStart = [this]
         {
             dragging = true;
