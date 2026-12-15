@@ -9,8 +9,10 @@ add_executable(syntra-tests
     mcp/McpProtocolTests.cpp
     io/IoTests.cpp
     instruments/SamplerTests.cpp
+    instruments/SynthTests.cpp
     ui/LocalisationTests.cpp
     ui/LookAndFeelTests.cpp
+    ui/MetronomeTests.cpp
     ui/PanelTests.cpp
     fx/EffectsTests.cpp)
 target_link_libraries(syntra-tests PRIVATE syntra-ui syntra-core Catch2::Catch2 syntra-warnings)
