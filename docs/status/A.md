@@ -57,11 +57,11 @@
   delay compensation. Files go to `Music/SYNTRA/Recordings` (`Engine::setRecordingFolder`). Armed inserts monitor the input.
 - The audio thread copies the input into lock-free FIFOs; a background thread writes 24-bit WAV.
 - The engine opens 2 inputs on the default device. MCP: `arm_insert`; `list_mixer` shows `armed`/`input`.
-## M5 part 2 (PR a/m5-musicxml)
-- `src/io/MusicXml.*`: MusicXML 4.0 partwise export (one part per channel, chords, ties across barlines and chord
-  changes, rests, key/clef from the NOTELIST, tempo, time signature, quantized to 1/32, no tuplets yet) and import
-  (.musicxml/.xml/.mxl; divisions, backup/forward/voices, chords, ties, unpitched percussion, tempo, key/clef into the
-  NOTELIST; grace notes skipped with a warning). CLI `export-musicxml`/`import-musicxml`, MCP `export_musicxml`/`import_musicxml`.
+
+## M4 part 5 (PR a/m4-clap-gui)
+- CLAP plugin GUIs: `hasEditor/createEditor` embed the plugin view (X11 via XEmbed, Win32 child HWND, Cocoa NSView).
+  Plugin- and host-side resizing, display scale on Windows/Linux. Host extensions `gui`, `timer-support` and (Linux)
+  `posix-fd-support`, which JUCE-based CLAP plugins need for their event loop. Only tested on Linux (Dragonfly CLAP).
 
 ## M5 part 1 (PR a/m5-export)
 - `src/io/Export.*`: export to WAV (16 dithered/24/32 float), FLAC (16/24), OGG (quality 0-10) via JUCE, MP3 and M4A (AAC)
@@ -69,21 +69,39 @@
   channels or audio clips feed, everything else muted; stems add up to the mix).
 - `syntra-cli render` picks the format from the extension (`--bitrate`, `--quality`, `--normalize`, `--no-dither`,
   `--stems`); MCP `render` has `format`, `bits`, `normalize`, `stems`.
+
+## M5 part 2 (PR a/m5-musicxml)
+- `src/io/MusicXml.*`: MusicXML 4.0 partwise export (one part per channel, chords, ties across barlines and chord
+  changes, rests, key/clef from the NOTELIST, tempo, time signature, quantized to 1/32, no tuplets yet) and import
+  (.musicxml/.xml/.mxl; divisions, backup/forward/voices, chords, ties, unpitched percussion, tempo, key/clef into the
+  NOTELIST; grace notes skipped with a warning). CLI `export-musicxml`/`import-musicxml`, MCP `export_musicxml`/`import_musicxml`.
+
+## M5 part 3 (PR a/m5-flp-import)
+- `src/io/Flp.*`: FL Studio .flp import (best effort, event layout from PyFLP's research): tempo, time signature, title,
+  channels (name, sampler sample, insert, volume, pan; plugins become the default instrument), patterns with notes
+  (velocity, pan, release, fine pitch, slides; PPQ converted), first arrangement's playlist (pattern + audio clips, track
+  names, disabled tracks muted), mixer insert names/volumes/pans. Samples with FL placeholders/Windows paths are found by
+  file name next to the .flp. An import log lists what was skipped. Checked against PyFLP's FL 20.8.4 test project
+  (not committed); CI tests use synthetic FLP data.
+- `io::loadProject` imports .flp files (so the app's Open and MCP `open_project` work); `saveProject` refuses .flp.
+  CLI `import-flp`.
+
 ## M6 part 1 (PR a/m6-packaging)
 - `.github/workflows/release.yml` (tags `v*`, or manual for artifacts): AppImage + tar.gz + Arch PKGBUILD (Linux),
   Inno Setup installer + zip (Windows), unsigned DMG with Gatekeeper README (macOS), SHA256SUMS. See `docs/RELEASING.md`.
   Not run locally (it downloads linuxdeploy); first real check is a manual run of the workflow after merging.
 
-## Next
-- MIDI learn (PR #39), CLAP GUI embedding.
-## M4 part 5 (PR a/m4-clap-gui)
-- CLAP plugin GUIs: `hasEditor/createEditor` embed the plugin view (X11 via XEmbed, Win32 child HWND, Cocoa NSView).
-  Plugin- and host-side resizing, display scale on Windows/Linux. Host extensions `gui`, `timer-support` and (Linux)
-  `posix-fd-support`, which JUCE-based CLAP plugins need for their event loop. Only tested on Linux (Dragonfly CLAP).
+## M6 part 2 (PR a/m6-flp-export)
+- EXPERIMENTAL `io::exportFlp` (CLI `export-flp`): FL 20.8-stamped project with tempo, time signature, title, channels
+  as FL Sampler channels (sample of SYNTRA samplers, volume, pan, insert), patterns with notes (velocity, pan, release,
+  fine pitch, slides; PPQ 96), pattern clips. Round-trips through our importer; never opened in FL Studio (needs a
+  manual check on Windows/macOS).
 
 ## Next
-- Audio recording (PR #40) and MIDI learn (PR #39) are open; then M5 (export formats, MusicXML, FLP import).
-- Later: automation in pattern mode, time-signature changes in the song.
+- Waiting for merge: CPU load per processor (#47), FLP import (#45), experimental FLP export (#49).
+- First release: tag `v0.1.0` once Session B's M5/M6 parts are in (a manual run of the release workflow built all three
+  packages successfully).
+- Later: automation in pattern mode, time-signature changes in the song, tuplets in MusicXML, bundling ffmpeg and content.
 
 ## Notes for Session B
 - `Project::getSelectedChannel/setSelectedChannel` (no undo): set it when the user selects a channel; MIDI keyboards play it.
