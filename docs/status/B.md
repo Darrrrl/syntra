@@ -39,7 +39,7 @@
 
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
-- UI still missing: sends, recording settings (issue #41).
+- UI still missing: sends.
 - A content installer that unpacks downloaded packs into `SYNTRA/Sounds`.
 
 ## Known issues

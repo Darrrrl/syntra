@@ -248,7 +248,7 @@ TEST_CASE ("Clicking a used effect slot opens the effect", "[ui][effects][mixer]
     MixerView mixer (ui.context);
     mixer.setSize (1200, 320);
     mixer.setVisible (true);
-    const juce::Point<int> firstSlot (mixer.getWidth() - 100, 45);
+    const juce::Point<int> firstSlot (mixer.getWidth() - 100, 65);
     juce::Component* slots = mixer.getComponentAt (firstSlot);
     REQUIRE (slots != nullptr);
     const juce::Point<float> position = slots->getLocalPoint (&mixer, firstSlot).toFloat();
