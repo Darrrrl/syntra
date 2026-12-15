@@ -1,8 +1,8 @@
 #pragma once
 
 #include "ui/Assets.h"
-#include "ui/Controls.h"
 #include "ui/Icons.h"
+#include "ui/KeyboardCursor.h"
 #include "ui/PanGesture.h"
 
 #include <set>
@@ -12,7 +12,11 @@ namespace syntra
 class ChannelRow;
 class DeletionEffect;
 
-class ChannelRack final : public ModelView, public juce::DragAndDropTarget, private juce::ScrollBar::Listener, private juce::Timer
+class ChannelRack final : public ModelView,
+                          public juce::DragAndDropTarget,
+                          public juce::TooltipClient,
+                          private juce::ScrollBar::Listener,
+                          private juce::Timer
 {
 public:
     explicit ChannelRack (UiContext& context);
@@ -21,10 +25,15 @@ public:
     void renameSelectedChannel();
     bool arrowPressed (juce::Point<int> direction, const juce::ModifierKeys& mods) override;
     bool runCommand (EditCommand command) override;
+    bool enterPressed() override;
+    bool escapePressed() override;
+    void hideKeyCursor() override;
 
+    juce::String getTooltip() override;
     void paint (juce::Graphics& g) override;
     void paintOverChildren (juce::Graphics& g) override;
     void resized() override;
+    void mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
 
     bool isInterestedInDragSource (const SourceDetails& details) override;
     void itemDragMove (const SourceDetails& details) override;
@@ -38,6 +47,15 @@ private:
     {
         int index;
         bool replace;
+    };
+
+    struct Keys
+    {
+        int column = -1;
+        bool visible = false;
+        bool adjusting = false;
+        bool onAddButton = false;
+        std::optional<std::pair<int, int>> anchor;
     };
 
     struct Reorder
@@ -68,14 +86,19 @@ private:
     };
 
     void modelChanged() override;
+    void valuesChanged() override;
+    bool showsValue (const juce::ValueTree& tree, const juce::Identifier& property) const override;
     void scrollBarMoved (juce::ScrollBar* bar, double start) override;
     void timerCallback() override;
     void showAddMenu();
     void rebuildRows (const std::vector<Channel>& channels);
     void setStepScroll (float newScroll);
+    void scrollSteps (float pixels);
     void pullLength();
     float getVisibleStepWidth() const;
     juce::String getLengthText() const;
+    juce::Rectangle<int> getLengthArea() const;
+    juce::Rectangle<int> getSwingLabelArea() const;
     int getRepeatSteps (const Cells& area) const;
     Drop findDrop (const SourceDetails& details) const;
     int getInsertionIndex (int y) const;
@@ -94,6 +117,9 @@ private:
     void clearSelection (const juce::String& editName);
     juce::ValueTree copyCells (const Cells& area, const std::set<Cell>& cells) const;
     juce::StringArray getChannelIds (int firstRow, int numRows) const;
+    ChannelRow* getSelectedChannelRow() const;
+    void moveKeyCursor (juce::Point<int> direction, const juce::ModifierKeys& mods);
+    void paintKeys (juce::Graphics& g);
     juce::Rectangle<float> getCellBounds (const Cells& cells) const;
 
     juce::Viewport viewport;
@@ -106,6 +132,7 @@ private:
     std::unique_ptr<DeletionEffect> deletions;
     juce::String shownPattern;
     float stepScroll = 0.0f;
+    float scrollRemainder = 0.0f;
     juce::uint32 followPausedUntil = 0;
     std::optional<Drop> drop;
     std::optional<Pull> pull;
@@ -115,6 +142,7 @@ private:
     std::set<Cell> lastSelection;
     std::optional<Cells> lastBlock;
     juce::Point<int> selectionAnchor;
+    Keys keys;
     std::unique_ptr<PanGesture> pan;
 };
 } // namespace syntra

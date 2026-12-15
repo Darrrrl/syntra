@@ -2,6 +2,7 @@
 
 #include "engine/ProcessorRegistry.h"
 #include "ui/Assets.h"
+#include "ui/ObjectActions.h"
 #include "ui/Theme.h"
 
 namespace syntra
@@ -24,6 +25,7 @@ namespace
         std::function<void()> onSelect;
         std::function<void()> onOpen;
         std::function<void()> onMenu;
+        std::function<void()> onDelete;
         std::optional<Asset> asset;
 
         bool mightContainSubItems() override { return getNumSubItems() > 0; }
@@ -68,6 +70,12 @@ namespace
     {
         addAssetChannel (context, asset, context.beginEdit (TRANS ("Add channel")));
         juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::ChannelRack);
+    }
+
+    void addToMixer (UiContext& context, const Asset& asset)
+    {
+        addAssetEffect (context.project.getInsert (context.getSelectedInsert()), -1, asset, context.beginEdit (TRANS ("Add effect")));
+        juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::Mixer);
     }
 
     class FileItem final : public BrowserItem
@@ -161,10 +169,19 @@ BrowserPanel::BrowserPanel (UiContext& c)
     search.setFont (juce::FontOptions (13.0f));
     search.setIndents (8, 5);
     search.onTextChange = [this] { rebuild(); };
-    search.onEscapeKey = [this] { search.clear(); };
+    search.onEscapeKey = [this]
+    {
+        search.clear();
+        leaveSearch();
+    };
+    search.onReturnKey = [this] { leaveSearch(); };
+    search.addKeyListener (this);
     addFolderButton.onClick = [this] { chooseFolder(); };
     tree.setRootItemVisible (false);
     tree.setIndentSize (14);
+    tree.setWantsKeyboardFocus (false);
+    tree.getViewport()->setWantsKeyboardFocus (false);
+    setWantsKeyboardFocus (true);
     tree.setDefaultOpenness (false);
     for (juce::Component* child : std::initializer_list<juce::Component*>{tabBar.get(), &search, &addFolderButton, &tree})
     {
@@ -175,7 +192,116 @@ BrowserPanel::BrowserPanel (UiContext& c)
     rebuild();
 }
 
-BrowserPanel::~BrowserPanel() { tree.setRootItem (nullptr); }
+BrowserPanel::~BrowserPanel()
+{
+    search.removeKeyListener (this);
+    tree.setRootItem (nullptr);
+}
+
+bool BrowserPanel::selectFirstItem()
+{
+    if (tree.getSelectedItem (0) != nullptr || tree.getNumRowsInTree() == 0)
+        return false;
+
+    int row = 0;
+    for (int i = tree.getNumRowsInTree(); --i >= 0 && shownFiltered;)
+    {
+        const BrowserItem* item = dynamic_cast<BrowserItem*> (tree.getItemOnRow (i));
+        row = item != nullptr && item->onOpen != nullptr ? i : row;
+    }
+    tree.getItemOnRow (row)->setSelected (true, true);
+    tree.scrollToKeepItemVisible (tree.getItemOnRow (row));
+    return true;
+}
+
+void BrowserPanel::leaveSearch()
+{
+    selectFirstItem();
+    if (isShowing())
+    {
+        grabKeyboardFocus();
+    }
+}
+
+bool BrowserPanel::keyPressed (const juce::KeyPress& key, juce::Component*)
+{
+    if (key != juce::KeyPress::downKey)
+        return false;
+
+    leaveSearch();
+    return true;
+}
+
+bool BrowserPanel::arrowPressed (juce::Point<int> direction, const juce::ModifierKeys& mods)
+{
+    if (mods.isCommandDown() && direction.x != 0)
+    {
+        setTab (direction.x < 0 ? Tab::Assets : Tab::Project);
+        selectFirstItem();
+        return true;
+    }
+    if (selectFirstItem())
+        return true;
+
+    juce::TreeViewItem* const before = tree.getSelectedItem (0);
+    if (before == nullptr)
+        return false;
+    if (direction.y < 0 && before == tree.getItemOnRow (0))
+    {
+        before->setSelected (false, true);
+        search.grabKeyboardFocus();
+        return true;
+    }
+
+    const int sideways = direction.x < 0 ? juce::KeyPress::leftKey : juce::KeyPress::rightKey;
+    const int upright = direction.y < 0 ? juce::KeyPress::upKey : juce::KeyPress::downKey;
+    tree.keyPressed (juce::KeyPress (direction.x != 0 ? sideways : upright));
+
+    const BrowserItem* item = dynamic_cast<BrowserItem*> (tree.getSelectedItem (0));
+    if (item != nullptr && item != before && item->onSelect != nullptr)
+    {
+        const std::function<void()> select = item->onSelect;
+        select();
+    }
+    return true;
+}
+
+bool BrowserPanel::runCommand (EditCommand command)
+{
+    const BrowserItem* item = dynamic_cast<BrowserItem*> (tree.getSelectedItem (0));
+    if (command != EditCommand::Delete || item == nullptr || item->onDelete == nullptr)
+        return false;
+
+    const std::function<void()> action = item->onDelete;
+    action();
+    return true;
+}
+
+void BrowserPanel::showDeleteMenu (const juce::String& text, const std::function<void()>& action)
+{
+    juce::PopupMenu menu;
+    menu.addItem (text + " (" + TRANS ("Del") + ")", action);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+}
+
+bool BrowserPanel::enterPressed()
+{
+    if (selectFirstItem())
+        return true;
+
+    BrowserItem* item = dynamic_cast<BrowserItem*> (tree.getSelectedItem (0));
+    if (item == nullptr)
+        return false;
+    if (item->onOpen == nullptr)
+    {
+        item->setOpen (!item->isOpen());
+        return true;
+    }
+
+    const std::function<void()> open = item->onOpen;
+    open();
+    return true;
+}
 
 void BrowserPanel::setTab (Tab newTab)
 {
@@ -289,6 +415,10 @@ void BrowserPanel::buildAssets (const juce::String& filter)
         {
             item->onOpen = [this, asset = *item->asset] { addToRack (context, asset); };
         }
+        else
+        {
+            item->onOpen = [this, asset = *item->asset] { addToMixer (context, asset); };
+        }
         (isInstrument ? instruments : effects)->addSubItem (item);
     }
     if (effects->getNumSubItems() == 0 && filter.isEmpty())
@@ -361,6 +491,9 @@ void BrowserPanel::buildProject (const juce::String& filter)
         BrowserItem* item = new BrowserItem (pattern.getName(), pattern.getColourValue());
         item->asset = Asset{Asset::Kind::Pattern, pattern.getId(), pattern.getName()};
         item->onSelect = [this, id = pattern.getId()] { context.selectPattern (id); };
+        item->onOpen = [this] { juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::ChannelRack); };
+        item->onDelete = [this, id = pattern.getId()] { askToDeletePattern (context, id); };
+        item->onMenu = [this, action = item->onDelete] { showDeleteMenu (TRANS ("Delete pattern"), action); };
         patterns->addSubItem (item);
     }
 
@@ -373,6 +506,8 @@ void BrowserPanel::buildProject (const juce::String& filter)
         BrowserItem* item = new BrowserItem (channel.getName(), channel.getColourValue());
         item->onSelect = [this, id = channel.getId()] { context.selectChannel (id); };
         item->onOpen = [this] { juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::PianoRoll); };
+        item->onDelete = [this, id = channel.getId()] { askToDeleteChannel (context, id); };
+        item->onMenu = [this, action = item->onDelete] { showDeleteMenu (TRANS ("Delete channel"), action); };
         channels->addSubItem (item);
     }
 }

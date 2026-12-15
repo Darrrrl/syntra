@@ -4,6 +4,7 @@
 #include "model/Model.h"
 #include "ui/Recording.h"
 #include "ui/Scale.h"
+#include "ui/ScrollOptions.h"
 #include "ui/TimeGrid.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -91,12 +92,14 @@ public:
     Project& project;
     EngineFacade& engine;
     std::function<void (PanelId)> showPanel;
+    std::function<void (const juce::MessageBoxOptions&, std::function<void (int)>)> showMessage;
     juce::ValueTree noteClipboard;
     juce::ValueTree stepBlock;
     juce::ValueTree noteBlock;
     juce::ValueTree clipBlock;
     FollowMode followMode = FollowMode::Centre;
     bool playsSelectedPanel = true;
+    ScrollOptions scrolling;
     Recording recording;
 
     Scale getScale() const { return Scale::load (project.getUiState()); }
@@ -145,19 +148,26 @@ public:
 
     virtual bool arrowPressed (juce::Point<int> direction, const juce::ModifierKeys& mods);
     virtual bool runCommand (EditCommand command);
+    virtual bool enterPressed();
+    virtual bool escapePressed();
+    virtual void hideKeyCursor() {}
 
 protected:
     virtual void modelChanged() = 0;
+    virtual void valuesChanged() {}
+    virtual bool showsValue (const juce::ValueTree&, const juce::Identifier&) const { return false; }
 
     UiContext& context;
 
 private:
     void handleAsyncUpdate() override;
+    void updateEverything();
     void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property) override;
     void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override;
     void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int index) override;
     void valueTreeChildOrderChanged (juce::ValueTree& parent, int oldIndex, int newIndex) override;
 
     juce::ValueTree state;
+    bool needsFullUpdate = false;
 };
 } // namespace syntra

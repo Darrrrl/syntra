@@ -10,10 +10,12 @@ add_executable(syntra-tests
     io/IoTests.cpp
     instruments/SamplerTests.cpp
     instruments/SynthTests.cpp
+    ui/KeyboardTests.cpp
     ui/LocalisationTests.cpp
     ui/LookAndFeelTests.cpp
     ui/MetronomeTests.cpp
     ui/PanelTests.cpp
+    ui/StartPageTests.cpp
     fx/EffectsTests.cpp
     hosting/HostingTests.cpp)
 target_link_libraries(syntra-tests PRIVATE syntra-ui syntra-core Catch2::Catch2 syntra-warnings)

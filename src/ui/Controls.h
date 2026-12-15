@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/EndlessDrag.h"
 #include "ui/Theme.h"
 #include "ui/UiContext.h"
 
@@ -18,24 +19,55 @@ public:
     std::function<void (float, juce::UndoManager*)> onEdit;
 
     void showValue (double value);
+    void setHint (const juce::String& newHint) { hint = newHint; }
+    void setEditsImmediately (bool shouldEditImmediately) { editsImmediately = shouldEditImmediately; }
+    void stepValue (float steps, const juce::ModifierKeys& mods);
 
     juce::String getTooltip() override;
     void mouseDown (const juce::MouseEvent& event) override;
     void mouseDrag (const juce::MouseEvent& event) override;
     void mouseUp (const juce::MouseEvent& event) override;
+    void mouseEnter (const juce::MouseEvent& event) override;
+    void mouseMove (const juce::MouseEvent& event) override;
+    void mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
+    double snapValue (double attemptedValue, DragMode mode) override;
     void modifierKeysChanged (const juce::ModifierKeys&) override {}
 
+protected:
+    virtual double getSnappedValue (double exactValue);
+    virtual double getScrolledValue (float notches, const juce::ModifierKeys& mods);
+    void changeValue (double value, bool continuesEdit);
+
 private:
+    bool reactsToScrolling() const;
+    double limitToRange (double proportion);
+    void showPopup (const juce::MouseEvent& event);
+    void dragEndlessly (const juce::MouseEvent& event);
     void startedDragging() override;
     void stoppedDragging() override;
     void valueChanged() override;
+    void sendEdit();
+    void sendWaitingEdit();
 
     UiContext& context;
     juce::String editName;
+    juce::String hint;
     double initialValue;
     juce::Point<float> lastPosition;
     juce::Point<float> scaledPosition;
+    EndlessDrag endlessDrag;
+    double exactProportion = 0.0;
+    bool cursorHidden = false;
+    juce::ModifierKeys dragModifiers;
+    juce::Point<float> enteredAt;
+    bool scrollReady = false;
+    juce::uint32 lastWheelTime = 0;
     bool dragging = false;
+    bool continuing = false;
+    bool editsImmediately = false;
+    bool editWaiting = false;
+    juce::uint32 lastEditTime = 0;
+    juce::TimedCallback editTimer{[this] { sendWaitingEdit(); }};
 };
 
 class Knob final : public ParameterSlider
@@ -44,13 +76,39 @@ public:
     Knob (UiContext& context, const juce::String& editName, juce::Range<double> range, double defaultValue);
 };
 
+class NameEditor final : public juce::TextEditor
+{
+public:
+    NameEditor();
+
+    void open (juce::Rectangle<int> area, const juce::String& name, std::function<void (const juce::String&)> newOnRename);
+
+private:
+    void finish (bool accept);
+
+    std::function<void (const juce::String&)> onRename;
+};
+
 class ValueBox final : public ParameterSlider
 {
 public:
     ValueBox (UiContext& context, const juce::String& editName, juce::Range<double> range, double step, double defaultValue,
               double pixelsPerStep);
 
+    void setDirectEntry (bool shouldAllow) { directEntry = shouldAllow; }
+    bool isTyping() const { return editor.isVisible(); }
+
     void paint (juce::Graphics& g) override;
+    void mouseDoubleClick (const juce::MouseEvent& event) override;
+
+private:
+    double getSnappedValue (double exactValue) override;
+    double getScrolledValue (float notches, const juce::ModifierKeys& mods) override;
+    void enterText (const juce::String& text);
+
+    NameEditor editor;
+    bool directEntry = false;
+    float wheelDistance = 0.0f;
 };
 
 class LedButton final : public juce::Button
@@ -65,19 +123,6 @@ private:
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
 
     ThemeColour litColour;
-};
-
-class NameEditor final : public juce::TextEditor
-{
-public:
-    NameEditor();
-
-    void open (juce::Rectangle<int> area, const juce::String& name, std::function<void (const juce::String&)> newOnRename);
-
-private:
-    void finish (bool accept);
-
-    std::function<void (const juce::String&)> onRename;
 };
 
 class LevelMeter final : public juce::Component, private juce::Timer

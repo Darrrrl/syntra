@@ -47,32 +47,41 @@ juce_add_binary_data(syntra-resources
 
 add_library(syntra-ui STATIC
     content/StarterKit.cpp
+    ui/AboutView.cpp
     ui/Assets.cpp
     ui/BrowserPanel.cpp
+    ui/ChangeTracker.cpp
     ui/ChannelActions.cpp
     ui/ChannelRack.cpp
     ui/Controls.cpp
+    ui/CoverImage.cpp
     ui/Cursors.cpp
     ui/DeletionEffect.cpp
     ui/DemoProject.cpp
     ui/DockLayout.cpp
+    ui/EndlessDrag.cpp
     ui/HorizontalScroll.cpp
     ui/Icons.cpp
     ui/InstrumentPanel.cpp
     ui/Localisation.cpp
+    ui/KeyboardCursor.cpp
     ui/MainComponent.cpp
     ui/LoopBar.cpp
     ui/Metronome.cpp
     ui/MixerView.cpp
     ui/NoteThumbnail.cpp
+    ui/ObjectActions.cpp
     ui/PanGesture.cpp
     ui/PianoRoll.cpp
     ui/PlaylistView.cpp
     ui/Preferences.cpp
     ui/ProcessorEdit.cpp
+    ui/ProjectLibrary.cpp
     ui/Recording.cpp
     ui/Scale.cpp
     ui/SettingsView.cpp
+    ui/SongTabs.cpp
+    ui/StartPage.cpp
     ui/SyntraLookAndFeel.cpp
     ui/Theme.cpp
     ui/TimeGrid.cpp

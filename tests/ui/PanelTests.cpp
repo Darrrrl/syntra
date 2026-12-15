@@ -8,6 +8,7 @@
 #include "ui/DockLayout.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/MainComponent.h"
+#include "ui/PanGesture.h"
 #include "ui/PianoRoll.h"
 #include "ui/PlaylistView.h"
 #include "ui/SettingsView.h"
@@ -68,6 +69,13 @@ void drag (juce::Component& root, juce::Point<int> from, juce::Point<int> to, ju
         target->mouseDrag (makeEvent (*target, end, start, mods));
     }
     target->mouseUp (makeEvent (*target, end, start, mods));
+}
+
+void hover (juce::Component& target)
+{
+    const juce::Point<float> position (2.0f, 2.0f);
+    target.mouseEnter (makeEvent (target, position, position, {}));
+    target.mouseMove (makeEvent (target, position.translated (6.0f, 6.0f), position, {}));
 }
 
 void click (juce::Component& root, juce::Point<int> position, juce::ModifierKeys mods = kLeft) { drag (root, position, position, mods); }
@@ -305,6 +313,8 @@ TEST_CASE ("Right-click resets a control and hovering shows its value", "[ui][co
     CHECK (knob.getValue() == 0.8);
     CHECK (edited == 0.8f);
     CHECK (knob.getTooltip() == "Volume (0.0 dB)");
+    knob.setHint ("How loud it is");
+    CHECK (knob.getTooltip() == "Volume (0.0 dB)\nHow loud it is");
 }
 
 TEST_CASE ("Soloing a channel restores the previous mutes", "[ui][rack]")
@@ -497,13 +507,16 @@ TEST_CASE ("Shift makes value changes much finer", "[ui][controls]")
 {
     UiFixture ui;
     const juce::ModifierKeys shift (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
-    ValueBox tempo (ui.context, "Tempo", {10.0, 999.0}, 0.1, 130.0, 0.25);
+    ValueBox tempo (ui.context, "Tempo", {10.0, 999.0}, 0.1, 130.0, 1.0);
     tempo.setSize (62, 28);
     drag (tempo, {30, 20}, {30, -20});
-    CHECK (std::abs (tempo.getValue() - 146.0) < 0.2);
-    tempo.setValue (130.0, juce::dontSendNotification);
+    CHECK (std::abs (tempo.getValue() - 134.0) < 0.01);
+    tempo.setValue (130.4, juce::dontSendNotification);
     drag (tempo, {30, 20}, {30, -20}, shift);
-    CHECK (std::abs (tempo.getValue() - 131.6) < 0.2);
+    CHECK (std::abs (tempo.getValue() - 130.8) < 0.01);
+    tempo.setValue (130.4, juce::dontSendNotification);
+    drag (tempo, {30, 20}, {30, -20}, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier));
+    CHECK (std::abs (tempo.getValue() - 134.0) < 0.01);
 
     ParameterSlider fader (ui.context, "Volume", juce::Slider::LinearVertical, {0.0, 1.0}, 0.8);
     fader.setSize (24, 220);
@@ -511,6 +524,137 @@ TEST_CASE ("Shift makes value changes much finer", "[ui][controls]")
     CHECK (std::abs (fader.getValue() - 0.8) < 0.01);
     click (fader, {12, 200});
     CHECK (fader.getValue() < 0.2);
+}
+
+TEST_CASE ("Endless dragging counts every movement once", "[ui][controls]")
+{
+    const juce::Rectangle<float> screen (0.0f, 0.0f, 1200.0f, 900.0f);
+    EndlessDrag drag;
+    juce::Point<float> cursor (400.0f, 160.0f);
+    drag.start (cursor);
+
+    std::optional<juce::Point<float>> requested;
+    int delay = 0;
+    int numMoves = 0;
+    float total = 0.0f;
+    for (int i = 0; i < 300; ++i)
+    {
+        cursor.y -= 12.0f;
+        total += drag.move (cursor, screen,
+                            [&] (juce::Point<float> position)
+                            {
+                                requested = position;
+                                delay = 5;
+                                ++numMoves;
+                            })
+                     .y;
+        if (requested.has_value() && --delay == 0)
+        {
+            cursor = *requested;
+            requested.reset();
+        }
+    }
+    CHECK (numMoves > 3);
+    CHECK (std::abs (total + 3600.0f) < 0.5f);
+}
+
+TEST_CASE ("Knobs and faders scroll, snap and slow down", "[ui][controls]")
+{
+    UiFixture ui;
+    const juce::ModifierKeys none;
+    const juce::ModifierKeys shift (juce::ModifierKeys::shiftModifier);
+    const juce::ModifierKeys control (juce::ModifierKeys::commandModifier);
+    const juce::Point<float> centre (12.0f, 12.0f);
+    juce::MouseWheelDetails up{0.0f, 0.2f, false, false, false};
+    juce::MouseWheelDetails down{0.0f, -0.2f, false, false, false};
+
+    Knob knob (ui.context, "Pan", {-1.0, 1.0}, 0.0);
+    knob.setSize (24, 24);
+    knob.setValue (0.43, juce::dontSendNotification);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, none), up);
+    CHECK (std::abs (knob.getValue() - 0.43) < 0.0001);
+
+    hover (knob);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, none), up);
+    CHECK (std::abs (knob.getValue() - 0.47) < 0.0001);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, shift), down);
+    CHECK (std::abs (knob.getValue() - 0.466) < 0.0001);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, control), up);
+    CHECK (std::abs (knob.getValue() - 0.5) < 0.0001);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, control), up);
+    CHECK (std::abs (knob.getValue() - 0.6) < 0.0001);
+    knob.setValue (0.01, juce::dontSendNotification);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, none), down);
+    CHECK (std::abs (knob.getValue()) < 0.0001);
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, none), down);
+    CHECK (std::abs (knob.getValue() + 0.04) < 0.0001);
+
+    ui.context.scrolling.knobs = false;
+    knob.mouseWheelMove (makeEvent (knob, centre, centre, none), up);
+    CHECK (std::abs (knob.getValue() + 0.04) < 0.0001);
+
+    const juce::ModifierKeys dragControl (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier);
+    drag (knob, {12, 12}, {12, -20}, dragControl);
+    CHECK (std::abs (knob.getValue() * 10.0 - std::round (knob.getValue() * 10.0)) < 0.0001);
+    CHECK (knob.getValue() > 0.05);
+
+    ParameterSlider fader (ui.context, "Volume", juce::Slider::LinearVertical, {0.0, 1.0}, 0.8);
+    fader.setSize (24, 220);
+    hover (fader);
+    fader.mouseWheelMove (makeEvent (fader, centre, centre, none), up);
+    CHECK (std::abs (fader.getValue() - 0.82) < 0.0001);
+    ui.context.scrolling.sliders = false;
+    fader.mouseWheelMove (makeEvent (fader, centre, centre, none), up);
+    CHECK (std::abs (fader.getValue() - 0.82) < 0.0001);
+    fader.setValue (0.8, juce::dontSendNotification);
+    const juce::Point<int> thumb (12, juce::roundToInt (fader.getPositionOfValue (0.8)));
+    drag (fader, thumb, thumb.translated (0, 57), dragControl);
+    CHECK (fader.getValue() < 0.7);
+    CHECK (std::abs (fader.getValue() * 20.0 - std::round (fader.getValue() * 20.0)) < 0.0001);
+}
+
+TEST_CASE ("The tempo can be dragged, scrolled and typed", "[ui][controls]")
+{
+    UiFixture ui;
+    ValueBox tempo (ui.context, "Tempo", {10.0, 999.0}, 0.1, 130.0, 1.0);
+    tempo.setNumDecimalPlacesToDisplay (1);
+    tempo.setSize (62, 28);
+    tempo.setDirectEntry (true);
+
+    tempo.setValue (12.0, juce::dontSendNotification);
+    const juce::Point<float> start (30.0f, 10.0f);
+    tempo.mouseDown (makeEvent (tempo, start, start, kLeft));
+    tempo.mouseDrag (makeEvent (tempo, start.translated (0.0f, 500.0f), start, kLeft));
+    CHECK (std::abs (tempo.getValue() - 10.0) < 0.01);
+    tempo.mouseDrag (makeEvent (tempo, start.translated (0.0f, 480.0f), start, kLeft));
+    CHECK (std::abs (tempo.getValue() - 12.0) < 0.01);
+    tempo.mouseUp (makeEvent (tempo, start.translated (0.0f, 480.0f), start, kLeft));
+
+    const juce::ModifierKeys none;
+    juce::MouseWheelDetails wheel{0.0f, 0.2f, false, false, false};
+    hover (tempo);
+    tempo.setValue (130.4, juce::dontSendNotification);
+    tempo.mouseWheelMove (makeEvent (tempo, start, start, none), wheel);
+    CHECK (std::abs (tempo.getValue() - 131.0) < 0.01);
+    tempo.mouseWheelMove (makeEvent (tempo, start, start, none), wheel);
+    CHECK (std::abs (tempo.getValue() - 132.0) < 0.01);
+    wheel.deltaY = -0.2f;
+    tempo.setValue (130.4, juce::dontSendNotification);
+    tempo.mouseWheelMove (makeEvent (tempo, start, start, none), wheel);
+    CHECK (std::abs (tempo.getValue() - 130.0) < 0.01);
+
+    for (const std::pair<const char*, double>& entry :
+         {std::pair<const char*, double> ("95,5", 95.5), {"5000", 999.0}, {"", 999.0}, {".", 999.0}, {"1", 10.0}})
+    {
+        tempo.mouseDoubleClick (makeEvent (tempo, start, start, kLeft));
+        REQUIRE (tempo.isTyping());
+        juce::TextEditor* editor = dynamic_cast<juce::TextEditor*> (tempo.getChildComponent (tempo.getNumChildComponents() - 1));
+        REQUIRE (editor != nullptr);
+        editor->setText (entry.first);
+        editor->onReturnKey();
+        CHECK_FALSE (tempo.isTyping());
+        CHECK (std::abs (tempo.getValue() - entry.second) < 0.01);
+    }
 }
 
 TEST_CASE ("Fullscreen is temporary and gives way to other panels", "[ui][workspace]")
@@ -601,7 +745,7 @@ TEST_CASE ("Ctrl+click selects several clips and an empty spot clears the select
     SECTION ("Ctrl+click on an empty spot clears the selection")
     {
         click (playlist, spots[0].translated (48, 48), ctrl);
-        CHECK (canvas->keyPressed (deleteKey));
+        CHECK_FALSE (canvas->keyPressed (deleteKey));
         CHECK (ui.project->getClips().size() == before + 3);
     }
 }
@@ -1420,6 +1564,8 @@ TEST_CASE ("Recording settings and the project folder are stored", "[ui][setting
     Preferences changed;
     changed.projectFolder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("songs");
     changed.spacePauses = true;
+    changed.scrolling.enabled = false;
+    changed.scrolling.sliders = false;
     changed.recording.countInBars = 2;
     changed.recording.metronome = false;
     changed.recording.quantizeTicks = 240;
@@ -1427,7 +1573,74 @@ TEST_CASE ("Recording settings and the project folder are stored", "[ui][setting
     const Preferences loaded = Preferences::load (file);
     CHECK (loaded.projectFolder == changed.projectFolder);
     CHECK (loaded.spacePauses);
+    CHECK_FALSE (loaded.scrolling.enabled);
+    CHECK_FALSE (loaded.scrolling.sliders);
+    CHECK (loaded.scrolling.knobs);
     CHECK (loaded.recording.countInBars == 2);
     CHECK_FALSE (loaded.recording.metronome);
     CHECK (loaded.recording.quantizeTicks == 240);
+}
+
+TEST_CASE ("Panning follows the mouse exactly when it moves by fractions of a pixel", "[ui][pan]")
+{
+    const juce::ModifierKeys middle (juce::ModifierKeys::middleButtonModifier);
+    juce::Component area;
+    area.setSize (400, 200);
+    int position = 100;
+    PanGesture pan (area,
+                    [&position] (juce::Point<float> delta) { position = juce::roundToInt (static_cast<float> (position) + delta.x); });
+    pan.getArea = [&area] { return area.getLocalBounds().withTrimmedTop (50); };
+    const juce::Point<float> start (200.0f, 100.0f);
+    const auto move = [&] (float step)
+    {
+        pan.mouseDown (makeEvent (area, start, start, middle));
+        for (int i = 1; i <= 80; ++i)
+        {
+            pan.mouseDrag (makeEvent (area, start.translated (step * static_cast<float> (i), 0.0f), start, middle));
+        }
+        pan.mouseUp (makeEvent (area, start, start, middle));
+    };
+
+    move (0.5f);
+    CHECK (position == 140);
+    move (-0.5f);
+    CHECK (position == 100);
+
+    const juce::Point<float> outside (200.0f, 20.0f);
+    pan.mouseDown (makeEvent (area, outside, outside, middle));
+    pan.mouseDrag (makeEvent (area, outside.translated (30.0f, 0.0f), outside, middle));
+    CHECK (position == 100);
+}
+
+TEST_CASE ("Small scroll movements below the channels move the steps equally in both directions", "[ui][rack]")
+{
+    UiFixture ui;
+    Pattern pattern = ui.project->getPatterns().front();
+    pattern.setLengthTicks (kPpq * 64, nullptr);
+    ui.context.selectPattern (pattern.getId());
+    ChannelRack rack (ui.context);
+    rack.setSize (670, 400);
+    rack.setVisible (true);
+    const juce::ScrollBar* bar = nullptr;
+    for (const juce::Component* child : rack.getChildren())
+    {
+        const juce::ScrollBar* found = dynamic_cast<const juce::ScrollBar*> (child);
+        bar = found != nullptr ? found : bar;
+    }
+    REQUIRE (bar != nullptr);
+
+    const juce::Point<int> empty (400, 340);
+    REQUIRE (rack.getComponentAt (empty) == &rack);
+    const auto scroll = [&rack, empty] (float pixels)
+    {
+        const juce::MouseWheelDetails wheel{-pixels / 400.0f, 0.0f, false, true, false};
+        for (int i = 0; i < 100; ++i)
+        {
+            rack.mouseWheelMove (makeEvent (rack, empty.toFloat(), empty.toFloat(), {}), wheel);
+        }
+    };
+    scroll (0.5f);
+    CHECK (std::abs (bar->getCurrentRangeStart() - 50.0) <= 1.0);
+    scroll (-0.3f);
+    CHECK (std::abs (bar->getCurrentRangeStart() - 20.0) <= 1.0);
 }

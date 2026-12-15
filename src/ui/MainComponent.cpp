@@ -1,6 +1,7 @@
 #include "ui/MainComponent.h"
 
 #include "ui/ChannelRack.h"
+#include "ui/CoverImage.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/MixerView.h"
 #include "ui/PianoRoll.h"
@@ -11,7 +12,6 @@ namespace syntra
 {
 namespace
 {
-    constexpr int kMenuHeight = 26;
     constexpr int kToolbarHeight = 52;
     const juce::String kPianoKeys = "awsedftgzhujk";
 
@@ -21,6 +21,10 @@ namespace
         menuOpen,
         menuSave,
         menuSaveAs,
+        menuDemo,
+        menuChooseCover,
+        menuRemoveCover,
+        menuCloseSong,
         menuQuit,
         menuUndo,
         menuRedo,
@@ -38,7 +42,8 @@ namespace
         menuMixer,
         menuInstrument,
         menuResetLayout,
-        menuSettings
+        menuSettings,
+        menuAbout
     };
 
     constexpr std::array<std::pair<const char*, PanelId>, 6> kPanelNames{{{"browser", PanelId::Browser},
@@ -85,6 +90,9 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
     workspace.restoreLayout();
     workspace.onKeyPressed = [this] (const juce::KeyPress& key) { return keyPressed (key); };
     workspace.onKeyStateChanged = [this] (bool isKeyDown) { return keyStateChanged (isKeyDown); };
+    context.showMessage = [this] (const juce::MessageBoxOptions& options, std::function<void (int)> onResult)
+    { juce::NullCheckedInvocation::invoke (fileActions.showMessage, options, std::move (onResult)); };
+    workspace.onPanelPressed = [this] { juce::NullCheckedInvocation::invoke (onActivated); };
     workspace.onLayoutChanged = [this] { updatePanelButtons(); };
     context.showPanel = [this] (PanelId id) { workspace.showPanel (id); };
     toolbar.onTogglePanel = [this] (PanelId id) { workspace.togglePanel (id); };
@@ -103,7 +111,10 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
 MainComponent::~MainComponent()
 {
     settingsWindow.deleteAndZero();
-    mcp::setUiBridge (nullptr);
+    if (mcp::getUiBridge() == this)
+    {
+        mcp::setUiBridge (nullptr);
+    }
     menuBar.setModel (nullptr);
 }
 
@@ -138,13 +149,49 @@ void MainComponent::resized()
 {
     juce::Rectangle<int> area = getLocalBounds();
     menuBar.setBounds (area.removeFromTop (kMenuHeight));
+    if (songTabs != nullptr && songTabs->getParentComponent() == this)
+    {
+        songTabs->setBounds (area.removeFromTop (SongTabs::kHeight));
+    }
     toolbar.setBounds (area.removeFromTop (kToolbarHeight));
     workspace.setBounds (area);
 }
 
+void MainComponent::setSongTabs (SongTabs& tabs)
+{
+    songTabs = &tabs;
+    addAndMakeVisible (tabs);
+    resized();
+}
+
+void MainComponent::setClipboard (const Clipboard& clipboard)
+{
+    context.noteClipboard = clipboard.channelNotes;
+    context.noteBlock = clipboard.notes;
+    context.stepBlock = clipboard.steps;
+}
+
+void MainComponent::resume() { mcp::setUiBridge (this); }
+
+void MainComponent::suspend()
+{
+    settingsWindow.deleteAndZero();
+    for (const std::pair<const int, juce::String>& held : heldKeys)
+    {
+        context.playNote (held.second, getNoteForKey (held.first), 0.0f, false);
+    }
+    heldKeys.clear();
+    if (context.recording.isArmed())
+    {
+        context.toggleRecording();
+    }
+    context.stop();
+}
+
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
-    if (handleShortcut (key))
+    juce::NullCheckedInvocation::invoke (onActivated);
+    if (handleNavigation (key) || handleShortcut (key))
         return true;
 
     if (handleArrow (key))
@@ -180,10 +227,38 @@ bool MainComponent::keyStateChanged (bool)
     return false;
 }
 
-bool MainComponent::runCommand (EditCommand command)
+ModelView* MainComponent::getActiveView() const
 {
     const PanelId active = workspace.getActivePanel();
-    ModelView* view = workspace.isPanelOpen (active) ? dynamic_cast<ModelView*> (workspace.getContent (active)) : nullptr;
+    return workspace.isPanelOpen (active) ? dynamic_cast<ModelView*> (workspace.getContent (active)) : nullptr;
+}
+
+bool MainComponent::handleNavigation (const juce::KeyPress& key)
+{
+    const juce::ModifierKeys mods = key.getModifiers();
+    if (key.isKeyCode (juce::KeyPress::tabKey) && !mods.isCommandDown() && !mods.isAltDown())
+    {
+        workspace.stepChoice (mods.isShiftDown() ? -1 : 1);
+        return true;
+    }
+
+    const bool enter = key == juce::KeyPress::returnKey;
+    const bool escape = key == juce::KeyPress::escapeKey;
+    if (!enter && !escape)
+        return false;
+    if (workspace.isChoosing())
+    {
+        workspace.finishChoosing (enter);
+        return true;
+    }
+
+    ModelView* view = getActiveView();
+    return view != nullptr && (enter ? view->enterPressed() : view->escapePressed());
+}
+
+bool MainComponent::runCommand (EditCommand command)
+{
+    ModelView* view = getActiveView();
     return view != nullptr && view->runCommand (command);
 }
 
@@ -193,10 +268,14 @@ bool MainComponent::handleArrow (const juce::KeyPress& key)
                                                                   {juce::KeyPress::rightKey, {1, 0}},
                                                                   {juce::KeyPress::upKey, {0, -1}},
                                                                   {juce::KeyPress::downKey, {0, 1}}}};
-    const PanelId active = workspace.getActivePanel();
-    ModelView* view = workspace.isPanelOpen (active) ? dynamic_cast<ModelView*> (workspace.getContent (active)) : nullptr;
+    ModelView* view = getActiveView();
     for (const std::pair<int, juce::Point<int>>& arrow : arrows)
     {
+        if (workspace.isChoosing() && key.isKeyCode (arrow.first))
+        {
+            workspace.moveChoice (arrow.second);
+            return true;
+        }
         if (view != nullptr && key.isKeyCode (arrow.first))
             return view->arrowPressed (arrow.second, key.getModifiers());
     }
@@ -263,6 +342,16 @@ bool MainComponent::handleShortcut (const juce::KeyPress& key)
             return true;
         }
     }
+    if (mods.isCommandDown() && isLetter (key, 'W'))
+    {
+        juce::NullCheckedInvocation::invoke (fileActions.closeSong);
+        return true;
+    }
+    if (mods.isCommandDown() && key.isKeyCode (juce::KeyPress::tabKey))
+    {
+        juce::NullCheckedInvocation::invoke (fileActions.nextSong);
+        return true;
+    }
     if (mods.isCommandDown() && isLetter (key, ','))
     {
         showSettings();
@@ -313,7 +402,7 @@ bool MainComponent::handleShortcut (const juce::KeyPress& key)
     return false;
 }
 
-juce::StringArray MainComponent::getMenuBarNames() { return {TRANS ("File"), TRANS ("Edit"), TRANS ("View")}; }
+juce::StringArray MainComponent::getMenuBarNames() { return {TRANS ("File"), TRANS ("Edit"), TRANS ("View"), TRANS ("Help")}; }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
@@ -322,9 +411,15 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     {
         menu.addItem (menuNew, TRANS ("New") + " (Ctrl+N)", fileActions.newProject != nullptr);
         menu.addItem (menuOpen, TRANS ("Open...") + " (Ctrl+O)", fileActions.open != nullptr);
+        menu.addItem (menuDemo, TRANS ("Open demo project"), fileActions.openDemo != nullptr);
+        menu.addSeparator();
         menu.addItem (menuSave, TRANS ("Save") + " (Ctrl+S)", fileActions.save != nullptr);
         menu.addItem (menuSaveAs, TRANS ("Save as..."), fileActions.saveAs != nullptr);
         menu.addSeparator();
+        menu.addItem (menuChooseCover, TRANS ("Choose cover image..."), fileActions.chooseCover != nullptr);
+        menu.addItem (menuRemoveCover, TRANS ("Remove cover image"), hasCover (context.project));
+        menu.addSeparator();
+        menu.addItem (menuCloseSong, TRANS ("Close song") + " (Ctrl+W)", fileActions.closeSong != nullptr);
         menu.addItem (menuQuit, TRANS ("Quit"));
     }
     if (index == 1)
@@ -355,6 +450,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         menu.addSeparator();
         menu.addItem (menuResetLayout, TRANS ("Reset layout"));
     }
+    if (index == 3)
+    {
+        menu.addItem (menuAbout, TRANS ("About SYNTRA"), fileActions.showAbout != nullptr);
+    }
 
     return menu;
 }
@@ -383,6 +482,18 @@ void MainComponent::menuItemSelected (int itemId, int)
         return;
     case menuSaveAs:
         juce::NullCheckedInvocation::invoke (fileActions.saveAs);
+        return;
+    case menuDemo:
+        juce::NullCheckedInvocation::invoke (fileActions.openDemo);
+        return;
+    case menuChooseCover:
+        juce::NullCheckedInvocation::invoke (fileActions.chooseCover);
+        return;
+    case menuRemoveCover:
+        removeCover (context.project, context.beginEdit (TRANS ("Remove cover image")));
+        return;
+    case menuCloseSong:
+        juce::NullCheckedInvocation::invoke (fileActions.closeSong);
         return;
     case menuCut:
         runCommand (EditCommand::Cut);
@@ -426,6 +537,9 @@ void MainComponent::menuItemSelected (int itemId, int)
     case menuResetLayout:
         workspace.resetLayout();
         return;
+    case menuAbout:
+        juce::NullCheckedInvocation::invoke (fileActions.showAbout);
+        return;
     case menuSettings:
         showSettings();
         return;
@@ -446,6 +560,7 @@ void MainComponent::setPreferences (const Preferences& newPreferences)
 {
     preferences = newPreferences;
     context.followMode = preferences.followMode;
+    context.scrolling = preferences.scrolling;
     context.recording.setOptions (preferences.recording);
     toolbar.setSpacePauses (preferences.spacePauses);
     if (std::exchange (context.playsSelectedPanel, preferences.playsSelectedPanel) != preferences.playsSelectedPanel)

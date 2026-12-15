@@ -7,6 +7,13 @@
 
 namespace syntra
 {
+enum class PanelChoice
+{
+    None,
+    Candidate,
+    Other
+};
+
 class PanelWindow final : public juce::Component, public juce::DragAndDropContainer, public juce::SettableTooltipClient
 {
 public:
@@ -33,6 +40,7 @@ public:
     void setFloating (bool shouldFloat);
     void setFullscreen (bool shouldFill);
     void setSelected (bool shouldBeSelected);
+    void setChoice (PanelChoice newChoice);
     void setTabs (std::vector<Tab> newTabs);
     void openAsWindow (juce::Component& owner, bool onTop, bool fillsScreen);
     void returnTo (juce::Component& parent);
@@ -70,6 +78,7 @@ private:
     bool floating = false;
     bool fullscreen = false;
     bool selected = false;
+    PanelChoice choice = PanelChoice::None;
     bool draggingTitle = false;
 };
 
@@ -89,7 +98,13 @@ public:
     void toggleFullscreen (PanelId id);
     void toggleAlwaysOnTop (PanelId id);
     bool exitFullscreen();
+    bool isChoosing() const { return choice.has_value(); }
+    std::optional<PanelId> getChoice() const { return choice; }
+    void stepChoice (int offset);
+    void moveChoice (juce::Point<int> direction);
+    void finishChoosing (bool accept);
     void setDialogOpen (bool isOpen);
+    void setFloatingHidden (bool shouldHide);
     void dockPanel (PanelId id, PanelId target, DockZone zone);
     bool isPanelOpen (PanelId id) const;
     bool isPanelFloating (PanelId id) const;
@@ -99,6 +114,7 @@ public:
     PanelId getActivePanel() const { return activePanel; }
 
     std::function<void()> onLayoutChanged;
+    std::function<void()> onPanelPressed;
     std::function<bool (const juce::KeyPress&)> onKeyPressed;
     std::function<bool (bool)> onKeyStateChanged;
 
@@ -143,15 +159,23 @@ private:
     void floatingMoved (Panel& panel);
     void componentMovedOrResized (juce::Component& component, bool wasMoved, bool wasResized) override;
     void raiseFloating();
+    std::vector<PanelId> getChoices() const;
+    void startChoosing();
+    void choose (PanelId id);
+    void stopChoosing();
     void store();
 
     UiContext& context;
     DockLayout layout;
     PanelId activePanel = PanelId::ChannelRack;
     std::optional<PanelId> fullscreenPanel;
+    std::optional<PanelId> choice;
+    std::optional<PanelId> fullscreenBeforeChoice;
+    std::vector<PanelId> tabsBeforeChoice;
     bool placing = false;
     bool mainWindowMoving = false;
     bool dialogOpen = false;
+    bool floatingHidden = false;
     juce::Component::SafePointer<juce::Component> mainWindow;
     DockLayout::Arrangement arrangement;
     std::vector<std::unique_ptr<Panel>> panels;

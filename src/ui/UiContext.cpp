@@ -430,13 +430,44 @@ bool ModelView::runCommand (EditCommand) { return false; }
 
 bool ModelView::arrowPressed (juce::Point<int>, const juce::ModifierKeys&) { return false; }
 
-void ModelView::handleAsyncUpdate() { modelChanged(); }
+bool ModelView::enterPressed() { return false; }
 
-void ModelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) { triggerAsyncUpdate(); }
+bool ModelView::escapePressed() { return false; }
 
-void ModelView::valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) { triggerAsyncUpdate(); }
+void ModelView::handleAsyncUpdate()
+{
+    if (std::exchange (needsFullUpdate, false))
+    {
+        modelChanged();
+        return;
+    }
 
-void ModelView::valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) { triggerAsyncUpdate(); }
+    valuesChanged();
+}
 
-void ModelView::valueTreeChildOrderChanged (juce::ValueTree&, int, int) { triggerAsyncUpdate(); }
+void ModelView::updateEverything()
+{
+    needsFullUpdate = true;
+    triggerAsyncUpdate();
+}
+
+void ModelView::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
+{
+    const std::array<juce::Identifier, 6> adjustable{ids::swing, ids::masterVolume, ids::bpm, ids::volume, ids::pan, ids::processorState};
+    if (std::find (adjustable.begin(), adjustable.end(), property) == adjustable.end())
+    {
+        updateEverything();
+        return;
+    }
+    if (showsValue (tree, property))
+    {
+        triggerAsyncUpdate();
+    }
+}
+
+void ModelView::valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) { updateEverything(); }
+
+void ModelView::valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) { updateEverything(); }
+
+void ModelView::valueTreeChildOrderChanged (juce::ValueTree&, int, int) { updateEverything(); }
 } // namespace syntra

@@ -12,6 +12,7 @@ namespace
     constexpr int kMasterWidth = 76;
     constexpr int kSlotRackWidth = 190;
     constexpr int kSlotHeight = 26;
+    constexpr int kBypassWidth = 24;
 
     juce::String getSlotName (const Slot& slot)
     {
@@ -76,17 +77,41 @@ public:
 
     int getIndex() const { return index; }
 
+    void stepVolume (float steps, const juce::ModifierKeys& mods) { fader.stepValue (steps, mods); }
+
+    void addKeyTargets (juce::Component& owner, std::vector<KeyTarget>& targets)
+    {
+        for (ParameterSlider* slider : std::initializer_list<ParameterSlider*>{&fader, &pan})
+        {
+            targets.push_back (makeKeyTarget (owner, *slider));
+        }
+        for (juce::Button* button : std::initializer_list<juce::Button*>{&mute, &solo, &arm})
+        {
+            targets.push_back (makeKeyTarget (owner, *button));
+        }
+    }
+
     void rename()
     {
         nameEditor.open (getLocalBounds().withHeight (30).withTrimmedTop (8).reduced (2, 0), getInsert().getName(),
                          [this] (const juce::String& name) { getInsert().setName (name, context.beginEdit (TRANS ("Rename insert"))); });
     }
 
-    void refresh()
+    void refreshValues()
     {
         const MixerInsert insert = getInsert();
         pan.showValue (insert.getPan());
         fader.showValue (insert.getVolume());
+        if (!juce::exactlyEqual (std::exchange (shownVolume, insert.getVolume()), insert.getVolume()))
+        {
+            repaint (valueArea);
+        }
+    }
+
+    void refresh()
+    {
+        const MixerInsert insert = getInsert();
+        refreshValues();
         mute.setToggleState (!insert.isMuted(), juce::dontSendNotification);
         solo.setToggleState (insert.isSolo(), juce::dontSendNotification);
         arm.setToggleState (insert.isArmed(), juce::dontSendNotification);
@@ -159,6 +184,7 @@ private:
     NameEditor nameEditor;
     Selector selector{*this};
     juce::Rectangle<int> valueArea;
+    float shownVolume = -1.0f;
     juce::Rectangle<int> numberArea;
 };
 
@@ -187,6 +213,21 @@ public:
             target < 0 ? TRANS ("Output: audio device") : TRANS ("Output") + ": " + context.project.getInsert (target).getName();
         g.drawText (text, 8, y, getWidth() - 12, 20, juce::Justification::centredLeft);
         deletions.paint (g);
+    }
+
+    void addKeyTargets (juce::Component& owner, std::vector<KeyTarget>& targets)
+    {
+        for (int i = 0; i < MixerInsert::kNumSlots; ++i)
+        {
+            const juce::Rectangle<int> row = owner.getLocalArea (this, getSlotBounds (i).reduced (0, 2));
+            const bool used = getInsert().isValid() && getInsert().getSlot (i).isValid();
+            targets.push_back ({this, used ? row.withTrimmedRight (kBypassWidth) : row, [this, i] { showMenu (i); }, {}, {}});
+            if (used)
+            {
+                targets.back().remove = [this, i] { removeEffect (i); };
+                targets.push_back ({this, row.withLeft (row.getRight() - kBypassWidth), [this, i] { toggleBypass (i); }, {}, {}});
+            }
+        }
     }
 
     void mouseMove (const juce::MouseEvent& event) override { setHovered (getSlotAt (event.getPosition())); }
@@ -218,10 +259,10 @@ public:
         if (index < 0 || event.mods.isMiddleButtonDown())
             return;
 
-        Slot slot = getInsert().getSlot (index);
-        if (slot.isValid() && event.x > getWidth() - 28)
+        const Slot slot = getInsert().getSlot (index);
+        if (slot.isValid() && event.x > getWidth() - kBypassWidth - 4)
         {
-            slot.setBypassed (!slot.isBypassed(), context.beginEdit (TRANS ("Bypass effect")));
+            toggleBypass (index);
             return;
         }
 
@@ -230,6 +271,12 @@ public:
 
 private:
     MixerInsert getInsert() const { return context.project.getInsert (context.getSelectedInsert()); }
+
+    void toggleBypass (int index)
+    {
+        Slot slot = getInsert().getSlot (index);
+        slot.setBypassed (!slot.isBypassed(), context.beginEdit (TRANS ("Bypass effect")));
+    }
 
     static int getRouteTarget (const MixerInsert& insert)
     {
@@ -280,6 +327,12 @@ private:
         g.fillEllipse (led);
     }
 
+    void removeEffect (int index)
+    {
+        deletions.add ([this, index] { return getSlotBounds (index).toFloat(); });
+        getInsert().clearSlot (index, context.beginEdit (TRANS ("Remove effect")));
+    }
+
     void showMenu (int index)
     {
         const juce::Component::SafePointer<SlotRack> self (this);
@@ -309,13 +362,11 @@ private:
         {
             menu.addSeparator();
             menu.addItem (TRANS ("Remove effect"),
-                          [self, insertIndex, index]
+                          [self, index]
                           {
                               if (self != nullptr)
                               {
-                                  UiContext& target = self->context;
-                                  self->deletions.add ([self, index] { return self->getSlotBounds (index).toFloat(); });
-                                  target.project.getInsert (insertIndex).clearSlot (index, target.beginEdit (TRANS ("Remove effect")));
+                                  self->removeEffect (index);
                               }
                           });
         }
@@ -343,24 +394,41 @@ MixerView::MixerView (UiContext& c) : ModelView (c), slots (std::make_unique<Slo
 
 MixerView::~MixerView() = default;
 
-void MixerView::renameSelectedInsert()
+MixerStrip* MixerView::findStrip (int index) const
 {
-    const int selected = context.getSelectedInsert();
-    if (master != nullptr && master->getIndex() == selected)
-    {
-        master->rename();
-        return;
-    }
+    if (master != nullptr && master->getIndex() == index)
+        return master.get();
 
     for (const std::unique_ptr<MixerStrip>& strip : strips)
     {
-        if (strip->getIndex() == selected)
-        {
-            showInsert (selected);
-            strip->rename();
-            return;
-        }
+        if (strip->getIndex() == index)
+            return strip.get();
     }
+
+    return nullptr;
+}
+
+std::vector<KeyTarget> MixerView::getKeyTargets()
+{
+    std::vector<KeyTarget> targets;
+    MixerStrip* strip = findStrip (context.getSelectedInsert());
+    if (strip != nullptr)
+    {
+        strip->addKeyTargets (*this, targets);
+    }
+    slots->addKeyTargets (*this, targets);
+    return targets;
+}
+
+void MixerView::renameSelectedInsert()
+{
+    const int selected = context.getSelectedInsert();
+    MixerStrip* strip = findStrip (selected);
+    if (strip == nullptr)
+        return;
+
+    showInsert (selected);
+    strip->rename();
 }
 
 void MixerView::showInsert (int index)
@@ -374,15 +442,35 @@ void MixerView::showInsert (int index)
     }
 }
 
-bool MixerView::arrowPressed (juce::Point<int> direction, const juce::ModifierKeys&)
+bool MixerView::arrowPressed (juce::Point<int> direction, const juce::ModifierKeys& mods)
 {
+    if (controls.isActive())
+        return controls.move (direction, mods);
+
+    if (direction.y != 0)
+    {
+        MixerStrip* strip = findStrip (context.getSelectedInsert());
+        if (strip == nullptr)
+            return false;
+
+        showInsert (strip->getIndex());
+        strip->stepVolume (static_cast<float> (-direction.y), mods);
+        return true;
+    }
+
     const int target = context.getSelectedInsert() + direction.x;
-    if (direction.x == 0 || !context.project.getInsert (target).isValid())
+    if (!context.project.getInsert (target).isValid())
         return false;
 
     context.selectInsert (target);
     showInsert (target);
     return true;
+}
+
+bool MixerView::enterPressed()
+{
+    showInsert (context.getSelectedInsert());
+    return controls.press();
 }
 
 void MixerView::paint (juce::Graphics& g)
@@ -409,6 +497,23 @@ void MixerView::resized()
     for (size_t i = 0; i < strips.size(); ++i)
     {
         strips[i]->setBounds (static_cast<int> (i) * kStripWidth, 0, kStripWidth, height);
+    }
+}
+
+bool MixerView::showsValue (const juce::ValueTree& tree, const juce::Identifier& property) const
+{
+    return tree.hasType (ids::INSERT) && (property == ids::volume || property == ids::pan);
+}
+
+void MixerView::valuesChanged()
+{
+    if (master != nullptr)
+    {
+        master->refreshValues();
+    }
+    for (const std::unique_ptr<MixerStrip>& strip : strips)
+    {
+        strip->refreshValues();
     }
 }
 

@@ -8,11 +8,19 @@
 - Channel rack: patterns are one bar long by default, pulling the white line changes the length, and steps scroll sideways. Playlist, piano roll and rack follow the playhead (`FollowMode`, stored as `followMode` in the settings).
 - Panels: double click toggles fullscreen, right click docks or undocks, and the three-dot menu also offers "always on top". Shift makes every value drag ten times finer.
 
+- PR #17 (`b/instruments-and-editing`): multi-selection, arrow keys in every panel, reordering channels and patterns, undocked panels as real windows.
+- PR #17: `Synth` instrument (`builtin:synth`) with presets; `InstrumentPanel` (F8) with hand-made sections for synth and sampler and a generic fallback for other built-ins; parameter edits are undoable through `changeProcessorState`. Sampler and synth follow per-note pan and pitch bend on MIDI channels 2 to 16 (issue #9). Channel 1 bends by 2 semitones, for keyboards.
+- PR #17: settings window (General, Audio, Graphics), metronome that also ticks while stopped, loop sections in the playlist and piano roll, copy/paste/Ctrl+B in the rack, piano roll and playlist, selected panel decides the play mode, MIDI keyboards play the selected channel and light up the on-screen keys.
+
 ## In progress
-- `b/instruments-and-editing`: multi-selection, arrow keys in every panel, reordering channels and patterns, undocked panels as real windows.
-- Same branch: `Synth` instrument (`builtin:synth`) with presets; `InstrumentPanel` (F8) with hand-made sections for synth and sampler and a generic fallback for other built-ins; parameter edits are undoable through `changeProcessorState`. Sampler and synth follow per-note pan and pitch bend on MIDI channels 2 to 16 (issue #9). Channel 1 bends by 2 semitones, for keyboards.
-- Same branch: settings window (General, Audio, Graphics), metronome that also ticks while stopped, loop sections in the playlist and piano roll, copy/paste/Ctrl+B in the rack, piano roll and playlist, selected panel decides the play mode, MIDI keyboards play the selected channel and light up the on-screen keys.
 - `b/recording-and-slides`: recording options (count-in, metronome, other channels, timing correction, replace), pause, configurable space bar, shortcuts for all transport buttons, scale highlighting, slide notes, panning with the middle mouse button, views stay on the loop, single-step selection in the rack, project folder setting (default `Music/SYNTRA`).
+- `b/start-page`: start page with new/open tiles, favorites, recent songs and covers (`StartPage`, `ProjectLibrary`); cover image stored as `COVER` inside `UI_STATE` (`CoverImage`, 320 px JPEG); several songs in tabs (`SongTabs`), each with its own project, engine, layout and undocked windows. Only the selected song holds the audio device and MIDI inputs. The MCP host serves the selected song, or the last one while the start page is open; `replaceProject` opens a new tab.
+- Same branch: tabs sit between the menu bar and the toolbar and can be dragged to reorder; the start page has the same menu bar; Help > About (`AboutView`, the icon is a placeholder).
+- Same branch: every value control (`ParameterSlider`) reacts to the mouse wheel (settings: `ScrollOptions`, separately for numbers, knobs and sliders), Shift is slow and Ctrl snaps, for dragging and scrolling. Endless dragging is our own (`EndlessDrag`), because JUCE's unbounded mouse mode miscounts. The tempo can be typed after a double click.
+- Same branch: keyboard control everywhere. Tab chooses a dock (`Workspace::stepChoice`), Enter/Escape/arrows go to the selected `ModelView` (`arrowPressed`, `enterPressed`, `escapePressed`, `hideKeyCursor`). Panels made of controls use `KeyboardCursor` with a list of `KeyTarget`s; rack, piano roll and playlist have their own grid cursor. Not reachable yet: toolbar, panel headers (snap, scale, swing), note velocity, loops.
+- Same branch: deleting. Channels and patterns have a menu entry and the Del key, in the rack, the playlist's pattern list and the Project tab. `askToDeleteChannel` and `askToDeletePattern` (`ObjectActions`) always ask first, with Cancel preselected. Del also removes the selected mixer effect.
+- Same branch: less work while dragging. Views list the values they show in `showsValue` and only get `valuesChanged()` for those; other model changes still cause a full `modelChanged()`. `ParameterSlider` sends edits at most every 40 ms while dragging, because each one makes the engine compile the whole song. Instrument parameters are sent immediately (`setEditsImmediately`).
+- Same branch: the app starts maximised.
 
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
@@ -31,6 +39,5 @@
 - Odin 2 and Monique are published under moving release tags. If upstream replaces a file, `fetch` fails with a 404 or a checksum mismatch.
 - Not every upstream archive contains its license text, so the installer has to add it.
 - Windows `.exe` installers were only checked for size and checksum, their contents were not inspected.
-- The app opens with a demo project (`src/ui/DemoProject.cpp`).
 - A sound dropped on the playlist becomes a sampler channel plus a one-note pattern, because the engine has no audio clips yet.
 - `changeProcessorState` still updates the running processor itself. Since PR #8 the engine does that too, so it can be simplified.
