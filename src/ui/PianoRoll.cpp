@@ -24,6 +24,7 @@ namespace
     constexpr int kToolbarHeight = 36;
     constexpr int kRulerHeight = 22;
     constexpr int kKeyboardWidth = 62;
+    constexpr float kBlackKeyWidth = 0.62f * static_cast<float> (kKeyboardWidth);
     constexpr int kVelocityHeight = 72;
     constexpr int kMinVelocityHeight = 48;
     constexpr int kMinNoteAreaHeight = 60;
@@ -213,7 +214,7 @@ public:
 
         if (event.x < kKeyboardWidth)
         {
-            startPreview (yToKey (event.position.y), true);
+            startPreview (getKeyboardKeyAt (event.position), true);
             drag = Drag::Keys;
             return;
         }
@@ -271,7 +272,7 @@ public:
         case Drag::None:
             return;
         case Drag::Keys:
-            startPreview (yToKey (event.position.y), true);
+            startPreview (getKeyboardKeyAt (event.position), true);
             return;
         case Drag::Loop:
             loopBar.drag (event, getRulerArea());
@@ -672,6 +673,15 @@ private:
     {
         const float row = (y - static_cast<float> (kRulerHeight) + scrollY) / keyHeight;
         return juce::jlimit (0, kNumKeys - 1, kNumKeys - 1 - static_cast<int> (std::floor (row)));
+    }
+
+    int getKeyboardKeyAt (juce::Point<float> position) const
+    {
+        const int key = yToKey (position.y);
+        if (!isBlackKey (key) || position.x < kBlackKeyWidth)
+            return key;
+
+        return position.y < keyToY (key) + keyHeight * 0.5f ? key + 1 : key - 1;
     }
 
     juce::Rectangle<float> getNoteBounds (const Note& note) const
@@ -1424,16 +1434,19 @@ private:
             if (isBlackKey (key))
             {
                 g.setColour (isPressed ? pressed : black);
-                g.fillRect (row.withWidth (row.getWidth() * 0.62f));
+                g.fillRect (row.withWidth (kBlackKeyWidth));
                 g.setColour (juce::Colour (0xffa9b2b9));
-                g.fillRect (row.withLeft (row.getWidth() * 0.62f).withHeight (1.0f).withY (row.getCentreY()));
-                paintScaleMark (g, key, row.withWidth (row.getWidth() * 0.62f));
+                g.fillRect (row.withLeft (kBlackKeyWidth).withHeight (1.0f).withY (row.getCentreY()));
+                paintScaleMark (g, key, row.withWidth (kBlackKeyWidth));
                 continue;
             }
             if (isPressed)
             {
+                const float above = key + 1 < kNumKeys && isBlackKey (key + 1) ? keyHeight * 0.5f : 0.0f;
+                const float below = key > 0 && isBlackKey (key - 1) ? keyHeight * 0.5f : 0.0f;
                 g.setColour (pressed);
                 g.fillRect (row);
+                g.fillRect (row.withLeft (kBlackKeyWidth).withTop (row.getY() - above).withBottom (row.getBottom() + below));
             }
 
             const int note = key % 12;
@@ -1442,7 +1455,7 @@ private:
                 g.setColour (juce::Colour (0xff9aa4ac));
                 g.fillRect (row.withTop (row.getBottom() - 1.0f));
             }
-            paintScaleMark (g, key, row.withWidth (row.getWidth() * 0.62f));
+            paintScaleMark (g, key, row.withWidth (kBlackKeyWidth));
             if (note == 0)
             {
                 g.setColour (black);
