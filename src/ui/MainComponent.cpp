@@ -101,7 +101,10 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
     workspace.onLayoutChanged = [this] { updatePanelButtons(); };
     effectWindows.onKeyPressed = [this] (const juce::KeyPress& key) { return keyPressed (key); };
     effectWindows.onKeyStateChanged = [this] (bool isKeyDown) { return keyStateChanged (isKeyDown); };
-    context.openEffect = [this] (int insert, int slot) { effectWindows.open (insert, slot); };
+    context.openEffect = [this] (int insert, int slot) { effectWindows.open ({{}, insert, slot}); };
+    context.openInstrument = [this] (const juce::String& channelId) { effectWindows.open ({channelId}); };
+    context.showPluginSettings = [this] { showSettings (SettingsView::Page::Plugins); };
+    context.showAudioSettings = [this] { showSettings (SettingsView::Page::Audio); };
     context.showAutomation = [this] (const juce::String& automationId)
     {
         workspace.showPanel (PanelId::Playlist);
@@ -593,12 +596,14 @@ void MainComponent::setPreferences (const Preferences& newPreferences)
     context.matchesTempo = preferences.matchesTempo;
     context.stretching = preferences.stretching;
     context.velocityHeight = preferences.velocityHeight;
+    context.knowsMonitoring = preferences.knowsMonitoring;
     context.optionsChanged = [this]
     {
         Preferences changed = preferences;
         changed.matchesTempo = context.matchesTempo;
         changed.stretching = context.stretching;
         changed.velocityHeight = context.velocityHeight;
+        changed.knowsMonitoring = context.knowsMonitoring;
         setPreferences (changed);
         juce::NullCheckedInvocation::invoke (onPreferencesChanged, changed);
     };
@@ -611,20 +616,23 @@ void MainComponent::setPreferences (const Preferences& newPreferences)
     }
 }
 
-void MainComponent::showSettings()
+void MainComponent::showSettings (SettingsView::Page page)
 {
     if (settingsWindow != nullptr)
     {
+        static_cast<SettingsView*> (settingsWindow->getContentComponent())->showPage (page);
         settingsWindow->toFront (true);
         return;
     }
 
     std::unique_ptr<SettingsView> view = std::make_unique<SettingsView> (context.engine.getDeviceManager(), preferences);
+    view->showPage (page);
     view->onChanged = [this] (Preferences changed)
     {
         changed.matchesTempo = preferences.matchesTempo;
         changed.stretching = preferences.stretching;
         changed.velocityHeight = preferences.velocityHeight;
+        changed.knowsMonitoring = preferences.knowsMonitoring;
         setPreferences (changed);
         juce::NullCheckedInvocation::invoke (onPreferencesChanged, changed);
     };

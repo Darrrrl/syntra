@@ -16,7 +16,9 @@ add_executable(syntra-tests
     io/MusicXmlTests.cpp
     io/FlpTests.cpp
     instruments/SamplerTests.cpp
+    instruments/DrumSynthTests.cpp
     instruments/SynthTests.cpp
+    ui/AudioInputTests.cpp
     ui/AutomationTests.cpp
     ui/EffectTests.cpp
     ui/KeyboardTests.cpp
@@ -24,6 +26,8 @@ add_executable(syntra-tests
     ui/LookAndFeelTests.cpp
     ui/MetronomeTests.cpp
     ui/PanelTests.cpp
+    ui/PluginTests.cpp
+    ui/RoutingTests.cpp
     ui/StartPageTests.cpp
     fx/EffectsTests.cpp
     hosting/HostingTests.cpp)

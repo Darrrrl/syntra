@@ -40,6 +40,8 @@ target_compile_definitions(syntra-core PUBLIC SYNTRA_VERSION="${PROJECT_VERSION}
 
 # ---- syntra-instruments: built-in instruments and MIDI FX (Session B) ------------------------
 add_library(syntra-instruments STATIC
+    instruments/DrumSynth.cpp
+    instruments/InstrumentParameters.cpp
     instruments/Instruments.cpp
     instruments/Sampler.cpp
     instruments/Synth.cpp)
@@ -71,6 +73,7 @@ add_library(syntra-ui STATIC
     ui/ChannelRack.cpp
     ui/Controls.cpp
     ui/AutomationCurve.cpp
+    ui/AudioInputs.cpp
     ui/AutomationFollower.cpp
     ui/AutomationProperties.cpp
     ui/AutomationTargets.cpp
@@ -98,6 +101,9 @@ add_library(syntra-ui STATIC
     ui/PanGesture.cpp
     ui/ParameterControls.cpp
     ui/PatternProperties.cpp
+    ui/PluginLibrary.cpp
+    ui/PluginSettings.cpp
+    ui/PluginView.cpp
     ui/PianoRoll.cpp
     ui/ToggleSweep.cpp
     ui/VelocityLfo.cpp
@@ -105,7 +111,9 @@ add_library(syntra-ui STATIC
     ui/Preferences.cpp
     ui/ProcessorEdit.cpp
     ui/ProjectLibrary.cpp
+    ui/LiveTakes.cpp
     ui/Recording.cpp
+    ui/Routing.cpp
     ui/Scale.cpp
     ui/SettingsView.cpp
     ui/SongTabs.cpp

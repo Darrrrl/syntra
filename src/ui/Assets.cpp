@@ -3,6 +3,7 @@
 #include "ui/ProcessorEdit.h"
 
 #include "engine/BuiltinProcessor.h"
+#include "engine/TestToneInstrument.h"
 #include "instruments/Sampler.h"
 #include "ui/ChannelActions.h"
 #include "ui/ClipActions.h"
@@ -148,6 +149,7 @@ Channel addAssetChannel (UiContext& context, const Asset& asset, juce::UndoManag
     if (asset.kind == Asset::Kind::Instrument)
     {
         juce::NullCheckedInvocation::invoke (context.showPanel, PanelId::Instrument);
+        juce::NullCheckedInvocation::invoke (context.openInstrument, channel.getId());
     }
     return channel;
 }
@@ -226,4 +228,6 @@ int addAssetEffect (MixerInsert insert, int slot, const Asset& asset, juce::Undo
     insert.setSlotProcessor (slot, asset.value, undo);
     return slot;
 }
+
+bool isTestInstrument (const BuiltinInfo& info) { return info.typeId == TestToneInstrument::kTypeId; }
 } // namespace syntra

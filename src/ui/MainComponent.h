@@ -4,6 +4,7 @@
 #include "ui/BrowserPanel.h"
 #include "ui/EffectWindows.h"
 #include "ui/Preferences.h"
+#include "ui/SettingsView.h"
 #include "ui/SongTabs.h"
 #include "ui/Toolbar.h"
 #include "ui/Workspace.h"
@@ -38,7 +39,7 @@ public:
 
     std::function<void (const Preferences&)> onPreferencesChanged;
     void setPreferences (const Preferences& newPreferences);
-    void showSettings();
+    void showSettings (SettingsView::Page page = SettingsView::Page::General);
 
     std::function<void()> onActivated;
     void setSongTabs (SongTabs& tabs);

@@ -5,6 +5,7 @@
 #include "ui/ChannelActions.h"
 #include "ui/DeletionEffect.h"
 #include "ui/ObjectActions.h"
+#include "ui/PluginLibrary.h"
 
 namespace syntra
 {
@@ -1605,9 +1606,14 @@ void ChannelRack::modelChanged()
                     [] (const std::unique_ptr<ChannelRow>& row, const Channel& channel) { return row->getId() == channel.getId(); });
     if (!unchanged)
     {
+        const bool hasNewChannel = !rows.empty() && channels.size() > rows.size();
         selection.clear();
         lastBlock.reset();
         rebuildRows (channels);
+        if (hasNewChannel)
+        {
+            scrollIntoView (viewport, {0, getSelectedRow() * kRowHeight, 1, kRowHeight});
+        }
     }
 
     swingKnob.showValue (context.project.getSwing());
@@ -1804,7 +1810,7 @@ void ChannelRack::showAddMenu()
     juce::PopupMenu menu;
     for (const BuiltinInfo& info : getBuiltins())
     {
-        if (info.kind != ProcessorKind::Instrument)
+        if (info.kind != ProcessorKind::Instrument || isTestInstrument (info))
             continue;
 
         menu.addItem (info.displayName,
@@ -1818,6 +1824,14 @@ void ChannelRack::showAddMenu()
                       });
     }
 
+    addPluginMenu (menu, Asset::Kind::Instrument,
+                   [self] (const Asset& asset)
+                   {
+                       if (self != nullptr)
+                       {
+                           addAssetChannel (self->context, asset, self->context.beginEdit (TRANS ("Add channel")));
+                       }
+                   });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addButton));
 }
 } // namespace syntra

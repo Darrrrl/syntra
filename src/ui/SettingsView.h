@@ -15,6 +15,7 @@ public:
         General,
         Recording,
         Audio,
+        Plugins,
         Graphics
     };
 
@@ -45,6 +46,7 @@ private:
     void addPage (const juce::String& title, std::unique_ptr<juce::Component> page);
     std::unique_ptr<juce::Component> createGeneralPage();
     std::unique_ptr<juce::Component> createRecordingPage();
+    std::unique_ptr<juce::Component> createPluginPage();
     std::unique_ptr<juce::Component> createGraphicsPage();
     void bindSwitch (juce::ToggleButton& button, bool& value);
     void replacePage (Page page, std::unique_ptr<juce::Component> content);

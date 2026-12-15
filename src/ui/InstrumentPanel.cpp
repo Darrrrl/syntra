@@ -1,7 +1,9 @@
 #include "ui/InstrumentPanel.h"
 
+#include "instruments/DrumSynth.h"
 #include "instruments/Sampler.h"
 #include "instruments/Synth.h"
+#include "ui/PluginLibrary.h"
 #include "ui/ProcessorEdit.h"
 
 namespace syntra
@@ -12,6 +14,9 @@ namespace
     constexpr int kKeyboardHeight = 54;
     constexpr int kSectionGap = 5;
     constexpr int kRefreshRate = 24;
+    constexpr int kPluginTextHeight = 36;
+    constexpr int kOpenButtonWidth = 220;
+    constexpr int kOpenButtonHeight = 34;
 
     std::vector<ControlSpec> createOscillatorSpecs (bool first)
     {
@@ -67,6 +72,44 @@ namespace
         return sections;
     }
 
+    const std::vector<SectionSpec>& getDrumSections()
+    {
+        static const std::vector<SectionSpec> sections{
+            {"Sound",
+             {{"pitch", "Pitch", "Moves the whole drum up or down in semitones"},
+              {"length", "Length", "Makes the whole drum shorter or longer"},
+              {"drive", "Drive", "Adds warm distortion"},
+              {"gain", "Gain", "Overall loudness of this instrument"}}},
+            {"Body",
+             {{"body_level", "Level", "The tone of the drum, most important for kicks and toms"},
+              {"body_pitch", "Pitch", "How deep the drum sounds"},
+              {"body_decay", "Decay", "How long the tone rings"},
+              {"body_overtone", "Overtone", "Adds a second, higher tone like a real drum skin"},
+              {"sweep_amount", "Pitch drop", "How far the pitch falls at the start. This gives a kick its punch"},
+              {"sweep_time", "Drop time", "How fast the pitch falls. Short is snappy, long sounds like a laser"},
+              {"click_level", "Click", "A tiny tick at the start, so the drum cuts through"}}},
+            {"Noise",
+             {{"noise_level", "Level", "Adds hiss, for snares, claps and hats"},
+              {"noise_filter", "Filter", "Which part of the hiss stays: lows, middle or highs"},
+              {"noise_tone", "Tone", "Dark to bright"},
+              {"noise_resonance", "Resonance", "Makes the hiss more tonal"},
+              {"noise_decay", "Decay", "How long the hiss rings"},
+              {"noise_width", "Width", "Spreads the hiss between left and right"},
+              {"noise_bursts", "Claps", "Repeats the start quickly, like several hands clapping"},
+              {"burst_spacing", "Spacing", "Time between the claps"}}},
+            {"Metal",
+             {{"metal_level", "Level", "A metallic ring, for hats, cymbals and cowbells"},
+              {"metal_pitch", "Pitch", "How high the metal rings"},
+              {"metal_tone", "Tone", "Removes the lows. Higher sounds thinner and brighter"},
+              {"metal_decay", "Decay", "How long the metal rings. Short for closed hats, long for cymbals"},
+              {"metal_ring", "Resonance", "Emphasises the edge of the tone"}}},
+            {"Playing",
+             {{"key_tracking", "Key track", "How much the played key changes the pitch"},
+              {"overlap", "New hits", "Whether a new hit cuts off the previous one"},
+              {"velocity", "Velocity", "How much the note velocity changes the volume"}}}};
+        return sections;
+    }
+
     const std::vector<SectionSpec>& getSamplerSections()
     {
         static const std::vector<SectionSpec> sections{{"Sound",
@@ -87,6 +130,15 @@ namespace
         return sections;
     }
 
+    std::vector<SectionSpec> getSections (const juce::String& type)
+    {
+        if (type == Synth::kTypeId)
+            return getSynthSections();
+        if (type == Sampler::kTypeId)
+            return getSamplerSections();
+
+        return type == DrumSynth::kTypeId ? getDrumSections() : std::vector<SectionSpec>();
+    }
 } // namespace
 
 InstrumentPanel::InstrumentPanel (UiContext& c)
@@ -101,10 +153,13 @@ InstrumentPanel::InstrumentPanel (UiContext& c)
     viewport.setWantsKeyboardFocus (false);
     presetBox.setWantsKeyboardFocus (false);
     presetBox.setTooltip (TRANS ("Ready-made sounds. Pick one and change it to your taste"));
-    presetBox.addItemList (Synth::getPresetNames(), 1);
     presetBox.onChange = [this] { loadPreset (presetBox.getSelectedItemIndex()); };
     previousPreset.onClick = [this] { stepPreset (-1); };
     nextPreset.onClick = [this] { stepPreset (1); };
+    openButton.setButtonText (TRANS ("Open the plugin window"));
+    openButton.setWantsKeyboardFocus (false);
+    openButton.onClick = [this] { juce::NullCheckedInvocation::invoke (context.openInstrument, channelId); };
+    addChildComponent (openButton);
     keyboard.setWantsKeyboardFocus (false);
     keyboard.clearKeyMappings();
     keyboard.setAvailableRange (24, 108);
@@ -159,7 +214,8 @@ void InstrumentPanel::modelChanged()
 {
     const Channel channel = context.getSelectedChannel();
     const juce::String newChannel = channel.isValid() ? channel.getId() : juce::String();
-    const juce::String newType = channel.isValid() ? builtinTypeIdFrom (channel.getProcessorType()) : juce::String();
+    const juce::String fullType = channel.isValid() ? channel.getProcessorType() : juce::String();
+    const juce::String newType = isPluginType (fullType) ? fullType : builtinTypeIdFrom (fullType);
     if (newChannel != channelId || newType != typeId)
     {
         keyboardState.allNotesOff (0);
@@ -186,21 +242,23 @@ void InstrumentPanel::timerCallback()
 void InstrumentPanel::rebuild()
 {
     controls.clear();
-    const bool isSynth = typeId == Synth::kTypeId;
+    openButton.setVisible (showsPlugin());
+    const PresetInstrument* presets = dynamic_cast<const PresetInstrument*> (getProcessor());
+    presetBox.clear (juce::dontSendNotification);
+    if (presets != nullptr)
+    {
+        presetBox.addItemList (presets->listPresets(), 1);
+    }
     for (juce::Component* child : std::initializer_list<juce::Component*>{&presetBox, &previousPreset, &nextPreset})
     {
-        child->setVisible (isSynth);
+        child->setVisible (presets != nullptr);
     }
 
     BuiltinProcessor* processor = getProcessor();
     if (processor == nullptr)
         return;
 
-    std::vector<SectionSpec> specs = isSynth ? getSynthSections() : std::vector<SectionSpec>();
-    if (typeId == Sampler::kTypeId)
-    {
-        specs = getSamplerSections();
-    }
+    std::vector<SectionSpec> specs = getSections (typeId);
     if (specs.empty())
     {
         specs = createGenericSections (*processor);
@@ -219,21 +277,21 @@ void InstrumentPanel::refresh()
 
     controls.refresh();
 
-    const Synth* synth = dynamic_cast<const Synth*> (processor);
-    if (synth != nullptr)
+    const PresetInstrument* presets = dynamic_cast<const PresetInstrument*> (processor);
+    if (presets != nullptr)
     {
-        presetBox.setSelectedItemIndex (Synth::getPresetNames().indexOf (synth->getPresetName()), juce::dontSendNotification);
+        presetBox.setSelectedItemIndex (presets->listPresets().indexOf (presets->getPresetName()), juce::dontSendNotification);
     }
 }
 
 void InstrumentPanel::loadPreset (int index)
 {
-    Synth* synth = dynamic_cast<Synth*> (getProcessor());
-    if (synth == nullptr || index < 0)
+    PresetInstrument* presets = dynamic_cast<PresetInstrument*> (getProcessor());
+    if (presets == nullptr || index < 0)
         return;
 
     beginChange (TRANS ("Load preset"), false);
-    synth->applyPreset (index);
+    presets->applyPreset (index);
     commitChange();
     refresh();
 }
@@ -264,9 +322,25 @@ void InstrumentPanel::commitChange()
     }
 }
 
+bool InstrumentPanel::showsPlugin() const { return isPluginType (typeId); }
+
+void InstrumentPanel::paintPlugin (juce::Graphics& g, const Channel& channel)
+{
+    const bool isMissing = context.engine.getChannelProcessor (channel.getId()) == nullptr;
+    const juce::Rectangle<int> area = openButton.getBounds().translated (0, -kPluginTextHeight - 8).withHeight (kPluginTextHeight);
+    g.setColour (findColour (isMissing ? themeWarning : themeTextDim));
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawFittedText (isMissing ? TRANS ("Plugin not found. Its settings stay in the song.") : TRANS ("This plugin has its own window."),
+                      area.withSizeKeepingCentre (getWidth() - 20, kPluginTextHeight), juce::Justification::centredBottom, 2);
+}
+
 std::vector<KeyTarget> InstrumentPanel::getKeyTargets()
 {
     std::vector<KeyTarget> targets;
+    if (openButton.isVisible())
+    {
+        targets.push_back (makeKeyTarget (*this, openButton));
+    }
     if (presetBox.isVisible())
     {
         targets.push_back (makeKeyTarget (*this, presetBox));
@@ -336,7 +410,10 @@ void InstrumentPanel::paint (juce::Graphics& g)
         return;
     }
 
-    const BuiltinInfo* info = findBuiltin (typeId);
+    if (showsPlugin())
+    {
+        paintPlugin (g, channel);
+    }
     g.setColour (channel.getColourValue());
     g.fillRoundedRectangle (header.removeFromLeft (4).withSizeKeepingCentre (4, 16).toFloat(), 2.0f);
     header.removeFromLeft (8);
@@ -348,7 +425,7 @@ void InstrumentPanel::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (12.0f));
     g.setColour (findColour (themeTextDim));
     const int right = presetBox.isVisible() ? previousPreset.getX() - 6 : header.getRight();
-    g.drawText (info != nullptr ? info->displayName : juce::String(), header.withRight (juce::jmax (header.getX(), right)),
+    g.drawText (getProcessorName (channel.getProcessorType()), header.withRight (juce::jmax (header.getX(), right)),
                 juce::Justification::centredLeft);
 }
 
@@ -369,6 +446,7 @@ void InstrumentPanel::resized()
         keyboard.setKeyWidth (juce::jmax (14.0f, static_cast<float> (getWidth()) / 50.0f));
     }
     viewport.setBounds (area.reduced (kSectionGap, 0));
+    openButton.setBounds (area.withSizeKeepingCentre (kOpenButtonWidth, kOpenButtonHeight).translated (0, kPluginTextHeight / 2));
     layoutSections();
 }
 

@@ -3,29 +3,26 @@
 #include "ui/AutomationTargets.h"
 #include "ui/EffectDisplays.h"
 #include "ui/Icons.h"
+#include "ui/ProcessorView.h"
 
 namespace syntra
 {
-class EffectEditor final : public ModelView, private ParameterHost, private juce::Timer
+class EffectEditor final : public ProcessorView, private ParameterHost, private juce::Timer
 {
 public:
     EffectEditor (UiContext& context, int insert, int slot);
     ~EffectEditor() override;
 
-    std::function<void()> onRemoved;
-    std::function<void()> onTitleChanged;
-    std::function<void()> onSizeNeeded;
-
-    int getInsert() const { return insertIndex; }
-    int getSlot() const { return slotIndex; }
-    juce::String getTitle() const;
-    juce::Rectangle<int> getPreferredSize();
+    juce::String getTitle() const override;
+    juce::Rectangle<int> getPreferredSize() override;
+    juce::Rectangle<int> getSmallestSize() override;
+    bool shows (const juce::String& processorType) const override { return builtinTypeIdFrom (processorType).isNotEmpty(); }
 
     bool arrowPressed (juce::Point<int> direction, const juce::ModifierKeys& mods) override { return cursor.move (direction, mods); }
     bool enterPressed() override { return cursor.press(); }
     bool escapePressed() override { return cursor.goBack(); }
     void hideKeyCursor() override { cursor.hide(); }
-    void stepKeyCursor (int offset) { cursor.step (offset); }
+    void stepKeyCursor (int offset) override { cursor.step (offset); }
     bool hasKeyCursor() const { return cursor.isActive(); }
 
     void paint (juce::Graphics& g) override;

@@ -1,5 +1,5 @@
 #include "content/StarterKit.h"
-#include "engine/EngineFacade.h"
+#include "engine/Engine.h"
 #include "engine/ProcessorRegistry.h"
 #include "hosting/PluginManager.h"
 #include "instruments/Instruments.h"
@@ -15,6 +15,7 @@
 #include "ui/HorizontalScroll.h"
 #include "ui/Localisation.h"
 #include "ui/MainComponent.h"
+#include "ui/PluginLibrary.h"
 #include "ui/StartPage.h"
 #include "ui/SyntraLookAndFeel.h"
 
@@ -249,6 +250,7 @@ public:
         mainWindow->setVisible (true);
         mainWindow->maximise();
         mainWindow->focusContent();
+        findPlugins();
 
         const juce::String path = commandLine.unquoted().trim();
         if (path.endsWithIgnoreCase (io::kProjectExtension))
@@ -263,7 +265,10 @@ public:
     void shutdown() override
     {
         if (settings != nullptr)
+        {
+            PluginLibrary::getInstance().shutDown();
             PluginManager::getInstance().saveTo (*settings);
+        }
         mcpServer.stop();
         mcp::setHost (nullptr);
         saveDeviceState();
@@ -420,6 +425,7 @@ private:
         song.content = std::make_unique<MainComponent> (*song.project, *song.engine);
         song.content->fileActions = createFileActions (song.id);
         song.content->setPreferences (preferences);
+        updateRecordingFolder (song);
         song.content->onPreferencesChanged = [this] (const Preferences& changed) { changePreferences (changed); };
         song.content->onActivated = [this, id = song.id]
         {
@@ -520,7 +526,7 @@ private:
         const std::unique_ptr<juce::XmlElement> saved = settings->getAudioDeviceState();
         if (saved != nullptr || devices.getCurrentAudioDevice() == nullptr)
         {
-            devices.initialise (0, 2, saved.get(), true);
+            devices.initialise (2, 2, saved.get(), true);
         }
     }
 
@@ -649,6 +655,29 @@ private:
         whenChangesAreHandled (songs[index]->id, [this, index] { quitFrom (index + 1); });
     }
 
+    void findPlugins()
+    {
+        PluginLibrary& library = PluginLibrary::getInstance();
+        library.onFinished = [this]
+        {
+            PluginManager::getInstance().saveTo (*settings);
+            settings->save();
+        };
+        if (preferences.findsPlugins)
+        {
+            library.scan (preferences.pluginFolders);
+        }
+    }
+
+    void updateRecordingFolder (Song& song)
+    {
+        Engine* engine = dynamic_cast<Engine*> (song.engine.get());
+        if (engine != nullptr)
+        {
+            engine->setRecordingFolder (preferences.projectFolder.getChildFile ("Recordings"));
+        }
+    }
+
     void changePreferences (const Preferences& changed)
     {
         const Preferences previous = std::exchange (preferences, changed);
@@ -656,6 +685,7 @@ private:
         settings->save();
         for (const std::unique_ptr<Song>& song : songs)
         {
+            updateRecordingFolder (*song);
             if (song->id != activeId)
             {
                 song->content->setPreferences (preferences);

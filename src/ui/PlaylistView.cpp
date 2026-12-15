@@ -8,6 +8,7 @@
 #include "ui/DeletionEffect.h"
 #include "ui/EditThrottle.h"
 #include "ui/KeyboardCursor.h"
+#include "ui/LiveTakes.h"
 #include "ui/LoopBar.h"
 #include "ui/NoteThumbnail.h"
 #include "ui/ObjectActions.h"
@@ -328,6 +329,7 @@ public:
               [this]
               {
                   followPlayhead();
+                  updateLiveTakes();
                   return getPlayheadPosition();
               })
     {
@@ -431,6 +433,10 @@ public:
             for (const Clip& clip : context.project.getClips())
             {
                 paintClip (g, clip);
+            }
+            for (const LiveTakes::Take& take : liveTakes.getTakes())
+            {
+                LiveTakes::paint (g, take, getLiveTakeBounds (take), findColour (themeWarning), findColour (themeText));
             }
             deletions.paint (g);
             paintKeyPosition (g);
@@ -1963,6 +1969,22 @@ private:
         return x;
     }
 
+    void updateLiveTakes()
+    {
+        if (liveTakes.update())
+        {
+            repaint (getClipArea());
+        }
+    }
+
+    juce::Rectangle<float> getLiveTakeBounds (const LiveTakes::Take& take) const
+    {
+        const juce::Range<float> track = getTrackRange (take.track);
+        return juce::Rectangle<float> (static_cast<float> (kTrackHeaderWidth) + grid.tickToX (liveTakes.getStart()), track.getStart(),
+                                       grid.lengthToWidth (liveTakes.getLength()), track.getLength())
+            .reduced (0.5f, 1.0f);
+    }
+
     void paintTrackRows (juce::Graphics& g) const
     {
         const juce::Rectangle<int> area = getClipArea();
@@ -2135,6 +2157,7 @@ private:
     juce::ScrollBar horizontal;
     juce::ScrollBar vertical;
     Playhead playhead;
+    LiveTakes liveTakes{context};
     float scrollY = 0.0f;
     Drag drag = Drag::None;
     Clip dragged;

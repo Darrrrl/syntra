@@ -1,11 +1,12 @@
 #pragma once
 
+#include "ui/Assets.h"
 #include "ui/Icons.h"
 #include "ui/UiContext.h"
 
 namespace syntra
 {
-class BrowserPanel final : public ModelView, private juce::KeyListener
+class BrowserPanel final : public ModelView, private juce::KeyListener, private juce::ChangeListener
 {
 public:
     enum class Tab
@@ -37,7 +38,9 @@ private:
     bool selectFirstItem();
     bool keyPressed (const juce::KeyPress& key, juce::Component* source) override;
     using juce::Component::keyPressed;
+    void changeListenerCallback (juce::ChangeBroadcaster* source) override;
     void buildAssets (const juce::String& filter);
+    void buildPlugins (juce::TreeViewItem& category, Asset::Kind kind, const juce::String& filter);
     void buildProject (const juce::String& filter);
     void chooseFolder();
     juce::String describeProject() const;

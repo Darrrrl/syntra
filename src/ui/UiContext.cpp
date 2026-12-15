@@ -1,5 +1,7 @@
 #include "ui/UiContext.h"
 
+#include "ui/AudioInputs.h"
+
 namespace syntra
 {
 namespace
@@ -91,6 +93,10 @@ void UiContext::togglePause()
 
 void UiContext::start()
 {
+    if (recording.isArmed() && hasArmedInsert (project))
+    {
+        setPlayMode (PlayMode::Song);
+    }
     applySelectedMode();
     sendLoop();
     recording.start();

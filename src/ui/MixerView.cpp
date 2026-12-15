@@ -2,8 +2,11 @@
 
 #include "engine/ProcessorRegistry.h"
 #include "ui/Assets.h"
+#include "ui/AudioInputs.h"
 #include "ui/AutomationTargets.h"
 #include "ui/DeletionEffect.h"
+#include "ui/PluginLibrary.h"
+#include "ui/Routing.h"
 
 namespace syntra
 {
@@ -13,14 +16,80 @@ namespace
     constexpr int kMasterWidth = 76;
     constexpr int kSlotRackWidth = 190;
     constexpr int kSlotHeight = 26;
+    constexpr int kSmallestSlotHeight = 18;
+    constexpr int kRackTitleHeight = 30;
+    constexpr int kRackOutputHeight = 24;
     constexpr int kBypassWidth = 24;
-
-    juce::String getSlotName (const Slot& slot)
-    {
-        const BuiltinInfo* info = findBuiltin (builtinTypeIdFrom (slot.getProcessorType()));
-        return info != nullptr ? info->displayName : slot.getProcessorType().fromLastOccurrenceOf (":", false, false);
-    }
+    constexpr int kSendHeight = 24;
+    const juce::String kSendDrag ("send");
 } // namespace
+
+class SendButton final : public juce::Button
+{
+public:
+    SendButton() : Button ("send")
+    {
+        setWantsKeyboardFocus (false);
+        setMouseClickGrabsKeyboardFocus (false);
+    }
+
+    std::function<void()> onMenu;
+
+    void setSidechain (bool isSidechained)
+    {
+        if (std::exchange (sidechained, isSidechained) != isSidechained)
+        {
+            repaint();
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& event) override
+    {
+        if (event.mods.isPopupMenu())
+        {
+            juce::NullCheckedInvocation::invoke (onMenu);
+            return;
+        }
+
+        Button::mouseDown (event);
+    }
+
+    void mouseUp (const juce::MouseEvent& event) override
+    {
+        if (!event.mods.isPopupMenu())
+        {
+            Button::mouseUp (event);
+        }
+    }
+
+private:
+    void paintButton (juce::Graphics& g, bool highlighted, bool) override
+    {
+        const juce::Point<float> centre = getLocalBounds().toFloat().getCentre();
+        juce::Path arrow;
+        arrow.startNewSubPath (centre.translated (0.0f, -6.0f));
+        for (const juce::Point<float> offset : std::initializer_list<juce::Point<float>>{
+                 {6.0f, 0.5f}, {2.2f, 0.5f}, {2.2f, 5.5f}, {-2.2f, 5.5f}, {-2.2f, 0.5f}, {-6.0f, 0.5f}})
+        {
+            arrow.lineTo (centre + offset);
+        }
+        arrow.closeSubPath();
+        const juce::Colour lit = findColour (getToggleState() ? themeAccent : themeMeter);
+        const bool isLit = getToggleState() || sidechained;
+        const float alpha = isEnabled() ? 1.0f : 0.25f;
+        g.setColour ((isLit ? lit : findColour (themeBackground)).withMultipliedAlpha (alpha));
+        g.fillPath (arrow);
+        g.setColour (findColour (highlighted && isEnabled() ? themeText : themeOutline).withMultipliedAlpha (alpha));
+        g.strokePath (arrow, juce::PathStrokeType (1.0f));
+        if (getToggleState() && sidechained)
+        {
+            g.setColour (findColour (themeMeter));
+            g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (centre.translated (7.0f, -5.0f)));
+        }
+    }
+
+    bool sidechained = false;
+};
 
 class MixerStrip final : public juce::Component, public juce::DragAndDropTarget
 {
@@ -34,6 +103,7 @@ public:
         , mute (TRANS ("Insert on or off (Ctrl+click: solo)"), themeMeter)
         , solo (TRANS ("Solo"), themeAccent)
         , arm (TRANS ("Arm for recording"), themeWarning)
+        , sendLevel (c, TRANS ("Send level"), {0.0, 1.0}, kUnitySendLevel)
     {
         pan.textFromValueFunction = formatPan;
         pan.onEdit = [this] (float value, juce::UndoManager* undo) { getInsert().setPan (value, undo); };
@@ -53,7 +123,14 @@ public:
             getInsert().setMuted (!getInsert().isMuted(), context.beginEdit (TRANS ("Mute insert")));
         };
         solo.onClick = [this] { getInsert().setSolo (!getInsert().isSolo(), context.beginEdit (TRANS ("Solo insert"))); };
-        arm.onClick = [this] { getInsert().setArmed (!getInsert().isArmed(), context.beginEdit (TRANS ("Arm insert"))); };
+        arm.onClick = [this] { toggleInsertArmed (context, index); };
+        sendLevel.textFromValueFunction = formatFader;
+        sendLevel.onEdit = [this] (float value, juce::UndoManager* undo) { setSendLevel (getSource(), index, value, undo); };
+        send.onClick = [this] { setRouted (getSource(), index, !isSending(), context.beginEdit (TRANS ("Route mixer track"))); };
+        send.onMenu = [this] { showSendMenu(); };
+        ToggleSweep::add (
+            send, kSendDrag, [this] { return isSending(); },
+            [this] { setRouted (getSource(), index, !isSending(), context.continueEdit()); });
         ToggleSweep::add (
             mute, "mute", [this] { return getInsert().isMuted(); },
             [this] { getInsert().setMuted (!getInsert().isMuted(), context.continueEdit()); });
@@ -67,7 +144,10 @@ public:
         {
             addAndMakeVisible (child);
         }
-        addChildComponent (nameEditor);
+        for (juce::Component* child : std::initializer_list<juce::Component*>{&send, &sendLevel, &nameEditor})
+        {
+            addChildComponent (child);
+        }
         addMouseListener (&selector, true);
     }
 
@@ -118,6 +198,7 @@ public:
         const MixerInsert insert = getInsert();
         showAutomatedValue (context, pan, createInsertTarget (index, "pan"), insert.getPan());
         showAutomatedValue (context, fader, createInsertTarget (index, "volume"), insert.getVolume());
+        sendLevel.showValue (getSendLevel (getSource(), index));
         const float volume = static_cast<float> (fader.getValue());
         if (!juce::exactlyEqual (std::exchange (shownVolume, volume), volume))
         {
@@ -133,6 +214,27 @@ public:
         solo.setToggleState (insert.isSolo(), juce::dontSendNotification);
         arm.setToggleState (insert.isArmed(), juce::dontSendNotification);
         repaint();
+    }
+
+    void refreshSend (const std::set<int>& feeding)
+    {
+        const MixerInsert source = getSource();
+        const bool canSend = source.isValid() && source.getIndex() != 0 && source.getIndex() != index;
+        const bool routed = canSend && isSending();
+        const bool loops = feeding.count (index) > 0;
+        send.setVisible (canSend);
+        send.setEnabled (routed || !loops);
+        send.setToggleState (routed, juce::dontSendNotification);
+        send.setSidechain (canSend && findRoute (source, index, true).isValid());
+        sendLevel.setVisible (routed);
+        if (canSend)
+        {
+            const juce::String text = routed  ? TRANS ("%1 plays through %2. Click to disconnect, right click for more")
+                                      : loops ? TRANS ("%2 already plays through %1, so it can't go back")
+                                              : TRANS ("Send %1 to %2 as well. Right click for more");
+            send.setTooltip (text.replace ("%1", source.getName()).replace ("%2", getInsert().getName()));
+        }
+        layOutSend();
     }
 
     void paint (juce::Graphics& g) override
@@ -166,6 +268,8 @@ public:
         area.removeFromTop (34);
         area.removeFromBottom (4);
         numberArea = area.removeFromBottom (16);
+        sendArea = area.removeFromBottom (kSendHeight);
+        layOutSend();
         juce::Rectangle<int> buttons = area.removeFromBottom (20);
         const int buttonWidth = buttons.getWidth() / 3;
         mute.setBounds (buttons.removeFromLeft (buttonWidth));
@@ -183,12 +287,61 @@ private:
     {
         explicit Selector (MixerStrip& s) : strip (s) {}
 
-        void mouseDown (const juce::MouseEvent&) override { strip.context.selectInsert (strip.index); }
+        void mouseDown (const juce::MouseEvent& event) override
+        {
+            if (event.eventComponent != &strip.send && event.eventComponent != &strip.sendLevel)
+            {
+                strip.context.selectInsert (strip.index);
+            }
+        }
 
         MixerStrip& strip;
     };
 
     MixerInsert getInsert() const { return context.project.getInsert (index); }
+
+    MixerInsert getSource() const { return context.project.getInsert (context.getSelectedInsert()); }
+
+    bool isSending() const { return isRoutedTo (getSource(), index); }
+
+    void layOutSend()
+    {
+        juce::Rectangle<int> area = sendArea;
+        if (sendLevel.isVisible())
+        {
+            sendLevel.setBounds (area.removeFromRight (area.getWidth() / 2).withSizeKeepingCentre (kSendHeight, kSendHeight));
+        }
+        send.setBounds (area.withSizeKeepingCentre (22, kSendHeight));
+    }
+
+    void showSendMenu()
+    {
+        const juce::Component::SafePointer<MixerStrip> self (this);
+        const int sourceIndex = context.getSelectedInsert();
+        const bool sidechained = findRoute (getSource(), index, true).isValid();
+        const bool canSend = send.isEnabled();
+        const auto change = [self, sourceIndex] (std::function<void (MixerInsert, int, juce::UndoManager*)> action)
+        {
+            return [self, sourceIndex, action]
+            {
+                if (self != nullptr)
+                {
+                    UiContext& target = self->context;
+                    action (target.project.getInsert (sourceIndex), self->index, target.beginEdit (TRANS ("Route mixer track")));
+                }
+            };
+        };
+        juce::PopupMenu menu;
+        menu.addSectionHeader (getSource().getName() + " > " + getInsert().getName());
+        menu.addItem (TRANS ("Send to this track"), canSend, isSending(),
+                      change ([routed = isSending()] (MixerInsert source, int target, juce::UndoManager* undo)
+                              { setRouted (source, target, !routed, undo); }));
+        menu.addItem (TRANS ("Send only to this track"), canSend, false, change (routeOnlyTo));
+        menu.addItem (TRANS ("Sidechain to this track"), index != 0 && (canSend || sidechained), sidechained,
+                      change ([sidechained] (MixerInsert source, int target, juce::UndoManager* undo)
+                              { setSidechained (source, target, !sidechained, undo); }));
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (send).withParentComponent (getTopLevelComponent()));
+    }
 
     UiContext& context;
     int index;
@@ -198,6 +351,9 @@ private:
     LedButton mute;
     LedButton solo;
     LedButton arm;
+    SendButton send;
+    Knob sendLevel;
+    juce::Rectangle<int> sendArea;
     NameEditor nameEditor;
     Selector selector{*this};
     juce::Rectangle<int> valueArea;
@@ -215,20 +371,27 @@ public:
         const MixerInsert insert = getInsert();
         g.setColour (findColour (themeText));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (insert.getName(), 8, 0, getWidth() - 12, kSlotHeight + 4, juce::Justification::centredLeft);
+        g.drawText (insert.getName(), 8, 0, getWidth() - 12, kRackTitleHeight, juce::Justification::centredLeft);
 
         for (int i = 0; i < MixerInsert::kNumSlots; ++i)
         {
             paintSlot (g, i, insert.isValid() ? insert.getSlot (i) : Slot());
         }
 
-        const int y = getSlotBounds (MixerInsert::kNumSlots).getY() + 4;
-        const int target = getRouteTarget (insert);
-        g.setColour (findColour (themeTextDim));
-        g.setFont (juce::FontOptions (12.0f));
-        const juce::String text =
-            target < 0 ? TRANS ("Output: audio device") : TRANS ("Output") + ": " + context.project.getInsert (target).getName();
-        g.drawText (text, 8, y, getWidth() - 12, 20, juce::Justification::centredLeft);
+        if (hasInput())
+        {
+            const juce::Colour led = findColour (insert.isArmed() ? themeWarning : themeBackground);
+            paintChoice (g, getInputBounds(), TRANS ("Input") + ": " + describeInput (insert.getInputDevice()), led);
+            paintChoice (g, getOutputBounds(), TRANS ("Output") + ": " + describeOutput (insert), findColour (themeAccent));
+        }
+        else
+        {
+            g.setColour (findColour (themeTextDim));
+            g.setFont (juce::FontOptions (12.0f));
+            g.drawText (TRANS ("Input") + ": " + TRANS ("all mixer tracks"), getInputBounds().translated (4, 0),
+                        juce::Justification::centredLeft);
+            g.drawText (TRANS ("Output: audio device"), getOutputBounds().translated (4, 0), juce::Justification::centredLeft);
+        }
         deletions.paint (g);
     }
 
@@ -244,6 +407,11 @@ public:
                 targets.back().remove = [this, i] { removeEffect (i); };
                 targets.push_back ({this, row.withLeft (row.getRight() - kBypassWidth), [this, i] { toggleBypass (i); }, {}, {}});
             }
+        }
+        if (hasInput())
+        {
+            targets.push_back ({this, owner.getLocalArea (this, getInputBounds()), [this] { openInputMenu(); }, {}, {}});
+            targets.push_back ({this, owner.getLocalArea (this, getOutputBounds()), [this] { openOutputMenu(); }, {}, {}});
         }
     }
 
@@ -277,6 +445,17 @@ public:
 
     void mouseDown (const juce::MouseEvent& event) override
     {
+        if (hasInput() && !event.mods.isMiddleButtonDown() && getInputBounds().contains (event.getPosition()))
+        {
+            openInputMenu();
+            return;
+        }
+        if (hasInput() && !event.mods.isMiddleButtonDown() && getOutputBounds().contains (event.getPosition()))
+        {
+            openOutputMenu();
+            return;
+        }
+
         const int index = getSlotAt (event.getPosition());
         if (index < 0 || event.mods.isMiddleButtonDown())
             return;
@@ -319,27 +498,93 @@ public:
 private:
     MixerInsert getInsert() const { return context.project.getInsert (context.getSelectedInsert()); }
 
+    bool hasInput() const { return getInsert().isValid() && getInsert().getIndex() != 0; }
+
+    juce::Rectangle<int> getInputBounds() const
+    {
+        return juce::Rectangle<int> (4, kRackTitleHeight - 2, getWidth() - 8, kSlotHeight).reduced (0, 1);
+    }
+
+    void openInputMenu() { showInputMenu (context, context.getSelectedInsert(), *this, getInputBounds()); }
+
+    void paintChoice (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& text, juce::Colour led) const
+    {
+        const juce::Rectangle<float> area = bounds.toFloat();
+        g.setColour (findColour (themeControl));
+        g.fillRoundedRectangle (area, 3.0f);
+        g.setColour (led);
+        g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({area.getX() + 11.0f, area.getCentreY()}));
+        g.setColour (findColour (themeText));
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (text, area.withTrimmedLeft (24.0f).withTrimmedRight (20.0f), juce::Justification::centredLeft);
+        juce::Path arrow;
+        const juce::Point<float> tip (area.getRight() - 12.0f, area.getCentreY() + 2.5f);
+        arrow.addTriangle (tip.translated (-4.0f, -5.0f), tip.translated (4.0f, -5.0f), tip);
+        g.fillPath (arrow);
+    }
+
     void toggleBypass (int index)
     {
         Slot slot = getInsert().getSlot (index);
         slot.setBypassed (!slot.isBypassed(), context.beginEdit (TRANS ("Bypass effect")));
     }
 
-    static int getRouteTarget (const MixerInsert& insert)
+    juce::String describeOutput (const MixerInsert& insert) const
     {
-        if (!insert.isValid() || insert.getIndex() == 0)
-            return -1;
-
-        for (const Route& route : insert.getRoutes())
+        juce::StringArray names;
+        for (const int target : getRouteTargets (insert))
         {
-            if (!route.isSidechain())
-                return route.getTargetInsert();
+            const MixerInsert fed = context.project.getInsert (target);
+            names.add (fed.isValid() ? fed.getName() : juce::String (target));
         }
-
-        return 0;
+        return names.isEmpty() ? TRANS ("nowhere") : names.joinIntoString (", ");
     }
 
-    juce::Rectangle<int> getSlotBounds (int index) const { return {4, kSlotHeight + 4 + index * kSlotHeight, getWidth() - 8, kSlotHeight}; }
+    juce::Rectangle<int> getOutputBounds() const
+    {
+        return getSlotBounds (MixerInsert::kNumSlots).withHeight (kRackOutputHeight).reduced (0, 1);
+    }
+
+    void openOutputMenu()
+    {
+        const juce::Component::SafePointer<SlotRack> self (this);
+        const MixerInsert insert = getInsert();
+        const std::set<int> feeding = findFeedingInserts (context.project, insert.getIndex());
+        juce::PopupMenu menu;
+        for (const MixerInsert& target : context.project.getInserts())
+        {
+            const int targetIndex = target.getIndex();
+            if (targetIndex == insert.getIndex())
+                continue;
+
+            const bool routed = isRoutedTo (insert, targetIndex);
+            const juce::String name = targetIndex == 0 ? target.getName() : juce::String (targetIndex) + "  " + target.getName();
+            menu.addItem (name, routed || feeding.count (targetIndex) == 0, routed,
+                          [self, source = insert.getIndex(), targetIndex, routed]
+                          {
+                              if (self != nullptr)
+                              {
+                                  UiContext& ui = self->context;
+                                  setRouted (ui.project.getInsert (source), targetIndex, !routed,
+                                             ui.beginEdit (TRANS ("Route mixer track")));
+                              }
+                          });
+        }
+        menu.showMenuAsync (juce::PopupMenu::Options()
+                                .withTargetScreenArea (localAreaToGlobal (getOutputBounds()))
+                                .withParentComponent (getTopLevelComponent()));
+    }
+
+    juce::Rectangle<int> getSlotBounds (int index) const
+    {
+        return {4, kRackTitleHeight + kSlotHeight + index * getSlotHeight(), getWidth() - 8, getSlotHeight()};
+    }
+
+    int getSlotHeight() const
+    {
+        const int available = getHeight() - kRackTitleHeight - kSlotHeight - kRackOutputHeight;
+        return juce::jlimit (kSmallestSlotHeight, kSlotHeight, available / MixerInsert::kNumSlots);
+    }
 
     int getSlotAt (juce::Point<int> position) const
     {
@@ -372,8 +617,11 @@ private:
         if (!slot.isValid())
             return;
 
-        g.setColour (findColour (slot.isBypassed() ? themeTextDim : themeText));
-        g.drawText (getSlotName (slot), area.withTrimmedLeft (24.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
+        const bool isMissing =
+            isPluginType (slot.getProcessorType()) && context.engine.getSlotProcessor (context.getSelectedInsert(), index) == nullptr;
+        g.setColour (findColour (isMissing ? themeWarning : (slot.isBypassed() ? themeTextDim : themeText)));
+        g.drawText (getProcessorName (slot.getProcessorType()) + (isMissing ? " (" + TRANS ("missing") + ")" : juce::String()),
+                    area.withTrimmedLeft (24.0f).withTrimmedRight (28.0f), juce::Justification::centredLeft);
         const juce::Rectangle<float> led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({area.getRight() - 14.0f, area.getCentreY()});
         g.setColour (findColour (slot.isBypassed() ? themeBackground : themeMeter));
         g.fillEllipse (led);
@@ -401,30 +649,29 @@ private:
         const juce::Component::SafePointer<SlotRack> self (this);
         const int insertIndex = context.getSelectedInsert();
         const Slot current = getInsert().getSlot (index);
+        const std::function<void (const juce::String&)> choose = [self, insertIndex, index] (const juce::String& type)
+        {
+            if (self == nullptr)
+                return;
+
+            UiContext& target = self->context;
+            if (target.project.getInsert (insertIndex).getSlot (index).getProcessorType() != type)
+            {
+                target.project.getInsert (insertIndex).setSlotProcessor (index, type, target.beginEdit (TRANS ("Add effect")));
+            }
+            juce::NullCheckedInvocation::invoke (target.openEffect, insertIndex, index);
+        };
+
         juce::PopupMenu effects;
         for (const BuiltinInfo& info : getBuiltins())
         {
             if (info.kind != ProcessorKind::Effect)
                 continue;
 
-            effects.addItem (
-                info.displayName, true, current.isValid() && builtinTypeIdFrom (current.getProcessorType()) == info.typeId,
-                [self, insertIndex, index, type = makeBuiltinProcessorType (info.typeId)]
-                {
-                    if (self != nullptr)
-                    {
-                        UiContext& target = self->context;
-                        if (target.project.getInsert (insertIndex).getSlot (index).getProcessorType() == type)
-                        {
-                            self->open (index);
-                            return;
-                        }
-
-                        target.project.getInsert (insertIndex).setSlotProcessor (index, type, target.beginEdit (TRANS ("Add effect")));
-                        juce::NullCheckedInvocation::invoke (target.openEffect, insertIndex, index);
-                    }
-                });
+            effects.addItem (info.displayName, true, current.isValid() && builtinTypeIdFrom (current.getProcessorType()) == info.typeId,
+                             [choose, type = makeBuiltinProcessorType (info.typeId)] { choose (type); });
         }
+        addPluginMenu (effects, Asset::Kind::Effect, [choose] (const Asset& asset) { choose (asset.value); });
         if (effects.getNumItems() == 0)
         {
             effects.addItem (TRANS ("No effects available yet"), false, false, nullptr);
@@ -586,6 +833,9 @@ void MixerView::resized()
 
 bool MixerView::showsValue (const juce::ValueTree& tree, const juce::Identifier& property) const
 {
+    if (tree.hasType (ids::ROUTE))
+        return property == ids::level;
+
     return tree.hasType (ids::INSERT) && (property == ids::volume || property == ids::pan);
 }
 
@@ -626,13 +876,16 @@ void MixerView::modelChanged()
         resized();
     }
 
+    const std::set<int> feeding = findFeedingInserts (context.project, context.getSelectedInsert());
     if (master != nullptr)
     {
         master->refresh();
+        master->refreshSend (feeding);
     }
     for (const std::unique_ptr<MixerStrip>& strip : strips)
     {
         strip->refresh();
+        strip->refreshSend (feeding);
     }
     slots->repaint();
 }

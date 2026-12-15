@@ -33,9 +33,14 @@
 
 - `b/automation`: automation curves. A right click on a knob or fader (rack, mixer, master volume, tempo, instruments, effects) offers reset, "Automate" and connecting a MIDI knob (`showTargetMenu`, `attachTarget`); Alt+click resets. "Automate" places a curve with the current value on a free track. In the playlist a right click adds a point, points and the rings between them can be dragged (`AutomationCurve`), a double click opens a bigger editor with ready-made curves (`AutomationProperties`). `AutomationFollower` gives the views the played value of volume, pan and tempo. Sampler and synth read their parameters through `ParamRef`, so they follow automation. Open: issue #53 (the engine bends cut segments differently).
 
+- `b/plugins` (issue #23, builds on `b/automation`): `PluginLibrary` searches plugins in the background (at start, or from the new settings page `PluginSettings`), the browser and the add menus list them once per name (VST3 preferred). `PluginView` shows the plugin's own window, or generic controls; `EffectWindows` opens it for channels and mixer slots. Plugin changes are undoable. Plugin automation waits for issue #54.
+
+- `b/recording` (issue #41, builds on `b/plugins`): two audio inputs are opened, the mixer's slot list has an input row (`AudioInputs`), arming opens the default input if none is open and explains monitoring once, `LiveTakes` draws the running take in the playlist, an armed insert makes play start in song mode, and takes are saved in `<project folder>/Recordings`.
+- `b/routing` (builds on `b/recording`): every mixer strip shows an arrow and a send knob for the selected track (`Routing`), right click sends only there or as sidechain, the slot list has an output menu. Connections that would form a circle are greyed out.
+- `b/drum-synth` (builds on `b/routing`): `DrumSynth` (`builtin:drumsynth`) builds kicks, snares, claps, hats, cymbals, toms and effects from body, noise and metal layers, with 23 presets. `InstrumentParameters` holds the parameter table and preset code both synths share. The presets were only measured (peak, length, brightness), nobody has judged them by ear yet. `SYNTRA_DRUM_FOLDER=<dir> syntra-tests "[.drumfiles]"` writes them as WAV files.
+
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
-- UI still missing: sends, plugin windows and scanning (issue #23), recording settings (issue #41).
 - A content installer that unpacks downloaded packs into `SYNTRA/Sounds`.
 
 ## Known issues

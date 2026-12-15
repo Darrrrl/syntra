@@ -29,6 +29,9 @@ struct Preferences
     bool matchesTempo = true;
     StretchOptions stretching;
     int velocityHeight = 72;
+    bool knowsMonitoring = false;
+    bool findsPlugins = true;
+    juce::StringArray pluginFolders;
     juce::File projectFolder = getDefaultProjectFolder();
     RecordingOptions recording;
 
