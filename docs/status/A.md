@@ -58,6 +58,17 @@
 - The audio thread copies the input into lock-free FIFOs; a background thread writes 24-bit WAV.
 - The engine opens 2 inputs on the default device. MCP: `arm_insert`; `list_mixer` shows `armed`/`input`.
 
+## M5 part 1 (PR a/m5-export)
+- `src/io/Export.*`: export to WAV (16 dithered/24/32 float), FLAC (16/24), OGG (quality 0-10) via JUCE, MP3 and M4A (AAC)
+  via ffmpeg (`$SYNTRA_FFMPEG`, next to the program, or PATH), normalize to a peak level, stems (one file per insert that
+  channels or audio clips feed, everything else muted; stems add up to the mix).
+- `syntra-cli render` picks the format from the extension (`--bitrate`, `--quality`, `--normalize`, `--no-dither`,
+  `--stems`); MCP `render` has `format`, `bits`, `normalize`, `stems`.
+## M6 part 1 (PR a/m6-packaging)
+- `.github/workflows/release.yml` (tags `v*`, or manual for artifacts): AppImage + tar.gz + Arch PKGBUILD (Linux),
+  Inno Setup installer + zip (Windows), unsigned DMG with Gatekeeper README (macOS), SHA256SUMS. See `docs/RELEASING.md`.
+  Not run locally (it downloads linuxdeploy); first real check is a manual run of the workflow after merging.
+
 ## Next
 - MIDI learn (PR #39), CLAP GUI embedding.
 - Later: automation in pattern mode, time-signature changes in the song.
