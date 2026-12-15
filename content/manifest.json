@@ -1,0 +1,1080 @@
+{
+  "schemaVersion": 1,
+  "verified": "2026-12-15",
+  "entries": [
+    {
+      "id": "surge-xt",
+      "name": "Surge XT",
+      "kind": "instrument",
+      "version": "1.3.4",
+      "homepage": "https://surge-synthesizer.github.io/",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/surge-synthesizer/surge/blob/release_xt_1.3.4/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-src-1.3.4.tar.gz",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-linux-1.3.4-pluginsonly.tar.gz",
+          "size": 97294804,
+          "sha256": "dd431b75f5fa197c4bffa6ca27ca46970f0a94c834119bb1db7decdeec4c28db"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-win64-1.3.4-pluginsonly.zip",
+          "size": 49093875,
+          "sha256": "564e162c560af07ad4ed47fe1bfcd827cf97a575de30d06c48249aad2e7c35e6"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-macos-1.3.4-pluginsonly.zip",
+          "size": 186958216,
+          "sha256": "37d8d809693adc86587b7bc75a2384fc4e905f259aa9b9a21777749d36fbf8aa"
+        },
+        {
+          "platform": "any",
+          "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-portable-content-1.3.4.tar.gz",
+          "size": 252763750,
+          "sha256": "7ed24822eab69f73101d8558222979b1bceb4882a780292bb7087309b7b101bd"
+        }
+      ]
+    },
+    {
+      "id": "dexed",
+      "name": "Dexed",
+      "kind": "instrument",
+      "version": "1.1.1",
+      "homepage": "https://github.com/asb2m10/dexed",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/asb2m10/dexed/blob/v1.1.1/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/dexed-source-c314161.tar.gz",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/Dexed-1.1.1-lnx.zip",
+          "size": 10448230,
+          "sha256": "54127bb66a88e5dff23001d2c4141b47da233f71290b02be070e3f7326cb7ba6"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/Dexed-1.1.1-win.zip",
+          "size": 12355520,
+          "sha256": "567eabcfd15674aaae51ca8cbe30b003c6562aeb18ee5bef1f86249cbb3e319c"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/Dexed-1.1.1-macOS.zip",
+          "size": 23018469,
+          "sha256": "d65ec1deea4172dc993aa60e5a96e439702be19e18b72050c4a2243bc7e1fba6"
+        }
+      ]
+    },
+    {
+      "id": "ob-xf",
+      "name": "OB-Xf",
+      "kind": "instrument",
+      "version": "1.0.3",
+      "homepage": "https://github.com/surge-synthesizer/OB-Xf",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/surge-synthesizer/OB-Xf/blob/v1.0.3/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.0.3/ob-xf-source-1223e6f.tar.gz",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.0.3/ob-xf-Linux-v1.0.3.zip",
+          "size": 21867343,
+          "sha256": "72b60c83cf6426337031df744c34a047104a9d95f1feaf6cd048ecfa39f74c96"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.0.3/ob-xf-Windows-v1.0.3.zip",
+          "size": 9222959,
+          "sha256": "149fda0649daf8a3aa0851801f92515f0dbf6203acf33c0edc7d3c445e80b1e7"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.0.3/ob-xf-macOS-v1.0.3.dmg",
+          "size": 60657850,
+          "sha256": "e6f52f453c476dfafbd3225b80c5c3ec341ec20be5748c6f70c01cef14e7e7a8"
+        }
+      ]
+    },
+    {
+      "id": "odin2",
+      "name": "Odin 2",
+      "kind": "instrument",
+      "version": "2.4.1",
+      "homepage": "https://thewavewarden.com/pages/odin-2",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/TheWaveWarden/odin2/blob/v2.4.1/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/TheWaveWarden/odin2/tree/v2.4.1",
+      "rolling": true,
+      "notes": "Upstream publishes 2.4.1 under a moving release tag, so the files can be replaced. The bundled Aldrich font is OFL-1.1.",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/TheWaveWarden/odin2/releases/download/NightlyDevel/Odin2.4.1Linux.zip",
+          "size": 66588004,
+          "sha256": "462c4fffda99ff91a6c362d8cf41616b50807778ae7a96471753046a799aed63"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/TheWaveWarden/odin2/releases/download/NightlyDevel/Odin2.4.1WinInstaller.exe",
+          "size": 40936418,
+          "sha256": "c8e42d8f67f7a49328de0727bb9e97c7681b02300f1b0ccc5c24d31d065e3ae2"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/TheWaveWarden/odin2/releases/download/NightlyDevel/Odin2.4.1MacInstaller.pkg",
+          "size": 132362369,
+          "sha256": "9541a2551b85e6e50a4dcc74905d5edcf66c4f6c25ee91fa500b32738c67cd7f"
+        }
+      ]
+    },
+    {
+      "id": "geonkick",
+      "name": "Geonkick",
+      "kind": "instrument",
+      "version": "3.9.2",
+      "homepage": "https://github.com/quamplex/geonkick",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/quamplex/geonkick/blob/v3.9.2/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/quamplex/geonkick/tree/v3.9.2",
+      "notes": "No official macOS build. The remaining preset packs are CC0-1.0.",
+      "attribution": "Presets: UnfaTutorial by Unfa (CC-BY-4.0), DSoS by Dark Side of Synth (CC-BY-4.0), TimeKit by Iurie (CC-BY-4.0), ToniLinkTechnoKicks by Toni Link (CC-BY-4.0), DigitalSamba by Bart Brouns (CC-BY-SA-4.0), AVL-Drumkit by Iurie (CC-BY-SA-3.0)",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/quamplex/geonkick/releases/download/v3.9.2/GNULinux_binaries_v3.9.2_basic.zip",
+          "size": 3770896,
+          "sha256": "20e9ada64a360bab70ff97b4b1b7ac3d0d56644e5d25bc20850783f1bf675780"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/quamplex/geonkick/releases/download/v3.9.2/GeonkickWindowsInstaller-v3.9.2-x86_64_basic.exe",
+          "size": 15553441,
+          "sha256": "69c4ab03ac575f1bac479955f630bef1d8879c91398b180831e5b2a4c93eafc9"
+        }
+      ]
+    },
+    {
+      "id": "sfizz",
+      "name": "sfizz",
+      "kind": "instrument",
+      "version": "1.2.3",
+      "homepage": "https://sfz.tools/sfizz/",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/sfztools/sfizz-ui/releases/download/1.2.3/sfizz-1.2.3.tar.gz",
+      "notes": "The project's own code is BSD-2-Clause; the plugin binaries from this release include the Steinberg VST3 SDK, which was GPL-3.0 or proprietary at the time. Upstream ships no Linux binary. The same engine is planned for the SYNTRA multisampler.",
+      "sourceLicense": "BSD-2-Clause",
+      "downloads": [
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/sfztools/sfizz-ui/releases/download/1.2.3/sfizz-1.2.3-win64.exe",
+          "size": 3626650,
+          "sha256": "56f57dfe443018e947b82b8e2bf4c9d824a9c961ff2b8eb6c5e929030b71b937"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/sfztools/sfizz-ui/releases/download/1.2.3/sfizz-1.2.3-macos.pkg",
+          "size": 11872790,
+          "sha256": "62c76af58bfec05ca6ef199befca7c2508e15a5e63bca076198d94f085c14da7"
+        }
+      ]
+    },
+    {
+      "id": "monique",
+      "name": "Monique",
+      "kind": "instrument",
+      "version": "2024-08-07-df7d339",
+      "homepage": "https://github.com/surge-synthesizer/monique-monosynth",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://github.com/surge-synthesizer/monique-monosynth/blob/main/LICENSE-gpl3",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/surge-synthesizer/monique-monosynth/releases/download/Nightly/source-monique-monosynth-df7d339.tar.gz",
+      "sourceLicense": "GPL-3.0-only OR MIT",
+      "rolling": true,
+      "notes": "Upstream has only a nightly release; these files have been unchanged since 2024-08-07.",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/surge-synthesizer/monique-monosynth/releases/download/Nightly/MoniqueMonosynth-2024-08-07-df7d339-Linux.zip",
+          "size": 11138914,
+          "sha256": "a9a9a9b42e111bd41ee24157368ca2499cace806c505f7f8ccd9aeec03f251b7"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/surge-synthesizer/monique-monosynth/releases/download/Nightly/MoniqueMonosynth-2024-08-07-df7d339-Windows-64bit.zip",
+          "size": 11473649,
+          "sha256": "483d957388e5655639a1a43092ce0f9677e512ee016186a3110909112d99b9f4"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/surge-synthesizer/monique-monosynth/releases/download/Nightly/moniquemonosynth-macOS-2024-08-07-df7d339.dmg",
+          "size": 26204639,
+          "sha256": "7a3097c486c002d6533b55bae6ffd3024e9ccbc266e79ef008d2763719925843"
+        }
+      ]
+    },
+    {
+      "id": "vitalium",
+      "name": "Vitalium",
+      "kind": "instrument",
+      "version": "",
+      "homepage": "https://github.com/DISTRHO/DISTRHO-Ports",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/DISTRHO/DISTRHO-Ports/blob/d3b62da2e83c69b0866af5bb2e29ac78dc8014cf/ports-juce6.0/vitalium/source/common/synth_base.cpp",
+      "redistributable": true,
+      "delivery": "source",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/DISTRHO/DISTRHO-Ports/tree/d3b62da2e83c69b0866af5bb2e29ac78dc8014cf/ports-juce6.0/vitalium",
+      "notes": "No official binaries in the DISTRHO-Ports releases. Must be built from source or installed from the Linux distribution.",
+      "downloads": []
+    },
+    {
+      "id": "zynaddsubfx",
+      "name": "ZynAddSubFX",
+      "kind": "instrument",
+      "version": "3.0.6",
+      "homepage": "https://zynaddsubfx.sourceforge.io/",
+      "license": "GPL-2.0-or-later",
+      "licenseUrl": "https://github.com/zynaddsubfx/zynaddsubfx/blob/3.0.6/COPYING",
+      "redistributable": true,
+      "delivery": "source",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/zynaddsubfx/zynaddsubfx/tree/3.0.6",
+      "notes": "The official Zyn-Fusion binaries are a demo or a paid download. Must be built from source or installed from the Linux distribution.",
+      "downloads": []
+    },
+    {
+      "id": "cardinal",
+      "name": "Cardinal",
+      "kind": "instrument",
+      "version": "26.02",
+      "homepage": "https://github.com/DISTRHO/Cardinal",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/DISTRHO/Cardinal/blob/26.02/docs/LICENSES.md",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/DISTRHO/Cardinal/releases/download/26.02/cardinal+deps-26.02.tar.xz",
+      "notes": "The code is GPL, but the module panels contain artwork under CC-BY-NC, CC-BY-NC-SA and CC-BY-NC-ND and artwork used by special permission given to Cardinal. SYNTRA therefore links to the official download instead of shipping it.",
+      "downloads": []
+    },
+    {
+      "id": "airwindows-consolidated",
+      "name": "Airwindows Consolidated",
+      "kind": "effect",
+      "version": "",
+      "homepage": "https://github.com/baconpaul/airwin2rack",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://github.com/baconpaul/airwin2rack/blob/c20efdddbbd58459f24fe9195dab5767030de9c8/LICENSE.md",
+      "redistributable": true,
+      "delivery": "source",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/baconpaul/airwin2rack/tree/c20efdddbbd58459f24fe9195dab5767030de9c8",
+      "sourceLicense": "MIT",
+      "notes": "Upstream replaces its plugin builds on every commit and deletes the old files, so no binary can be pinned. The code is MIT; a plugin build includes GPL-3.0 dependencies (JUCE).",
+      "downloads": []
+    },
+    {
+      "id": "dragonfly-reverb",
+      "name": "Dragonfly Reverb",
+      "kind": "effect",
+      "version": "3.2.10",
+      "homepage": "https://michaelwillis.github.io/dragonfly-reverb/",
+      "license": "GPL-3.0-or-later",
+      "licenseUrl": "https://github.com/michaelwillis/dragonfly-reverb/blob/3.2.10/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-src.tar.xz",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-linux-x86_64.tar.xz",
+          "size": 2267368,
+          "sha256": "59f1593120de82e31dd194e2ab1536af14fec2b3ec6ec45abf6d9c8ac02ef430"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-win64.zip",
+          "size": 22447365,
+          "sha256": "ca5f35f9dcd9a33f06490d3c92f04061a1a798cb81257d5ca5851bdda0824c66"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-macos-universal.dmg",
+          "size": 24954281,
+          "sha256": "e0b854b92a4e51ce5851320fb1a9f91ab1a4309f997de070e175b3e5cab4adaf"
+        }
+      ]
+    },
+    {
+      "id": "chow-tape-model",
+      "name": "ChowTapeModel",
+      "kind": "effect",
+      "version": "2.11.4",
+      "homepage": "https://github.com/jatinchowdhury18/AnalogTapeModel",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://github.com/jatinchowdhury18/AnalogTapeModel/blob/v2.11.4/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/jatinchowdhury18/AnalogTapeModel/tree/v2.11.4",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/jatinchowdhury18/AnalogTapeModel/releases/download/v2.11.4/ChowTapeModel-Linux-x64-2.11.4.deb",
+          "size": 5112948,
+          "sha256": "71aaae1c454ac83ac16b248d4cc99c12bf6d11452a87376fcb6b1e79060e3a5c"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/jatinchowdhury18/AnalogTapeModel/releases/download/v2.11.4/ChowTapeModel-Win-64bit-2.11.4.exe",
+          "size": 10646528,
+          "sha256": "8ba6e91196067244837877d9ca4a8e4a1f5bfad60cf33fa699c8a5b41f1211bf"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/jatinchowdhury18/AnalogTapeModel/releases/download/v2.11.4/ChowTapeModel-Mac-2.11.4.dmg",
+          "size": 28745196,
+          "sha256": "9b37e2b6cb6c0a839ee9c65e1a958834ca647b3edfc4bd144115c483b4d64f82"
+        }
+      ]
+    },
+    {
+      "id": "chow-matrix",
+      "name": "ChowMatrix",
+      "kind": "effect",
+      "version": "1.3.0",
+      "homepage": "https://github.com/Chowdhury-DSP/ChowMatrix",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://github.com/Chowdhury-DSP/ChowMatrix/blob/v1.3.0/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/Chowdhury-DSP/ChowMatrix/tree/v1.3.0",
+      "sourceLicense": "BSD-3-Clause",
+      "notes": "The project's own code is BSD-3-Clause; the plugin binaries include JUCE under GPL-3.0.",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/Chowdhury-DSP/ChowMatrix/releases/download/v1.3.0/ChowMatrix-Linux-x64-1.3.0.deb",
+          "size": 2990012,
+          "sha256": "332749bba2fcfefeb68c105b9f55fd71aa7a8bfb524f592cbb68cc6c0581a767"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/Chowdhury-DSP/ChowMatrix/releases/download/v1.3.0/ChowMatrix-Win-1.3.0.exe",
+          "size": 7958887,
+          "sha256": "b1e2451ae66362bf82112e77fccc48a1233780b6cbfb58fe1a588b17a77456c5"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/Chowdhury-DSP/ChowMatrix/releases/download/v1.3.0/ChowMatrix-Mac-1.3.0.dmg",
+          "size": 17091478,
+          "sha256": "11705e4cfb023525e8b6830fb29feb046eac05688428a12a8fdad48dc9a9fdcf"
+        }
+      ]
+    },
+    {
+      "id": "chow-centaur",
+      "name": "ChowCentaur",
+      "kind": "effect",
+      "version": "1.4.0",
+      "homepage": "https://github.com/jatinchowdhury18/KlonCentaur",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://github.com/jatinchowdhury18/KlonCentaur/blob/v1.4.0/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/jatinchowdhury18/KlonCentaur/tree/v1.4.0",
+      "sourceLicense": "BSD-3-Clause",
+      "notes": "The project's own code is BSD-3-Clause; the plugin binaries include JUCE under GPL-3.0.",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/jatinchowdhury18/KlonCentaur/releases/download/v1.4.0/ChowCentaur-Linux-x64-1.4.0.deb",
+          "size": 2523664,
+          "sha256": "abd0fda32e5b45f0b144ac3d4559009e3b837a9be0b859d99a82c4bba9c52303"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/jatinchowdhury18/KlonCentaur/releases/download/v1.4.0/ChowCentaur-Win-1.4.0.exe",
+          "size": 9005563,
+          "sha256": "3ff707e3e49e7cac0bb0819219eefcc6ed59b281246b43fc0465c0fb1d198048"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/jatinchowdhury18/KlonCentaur/releases/download/v1.4.0/ChowCentaur-Mac-1.4.0.dmg",
+          "size": 12346745,
+          "sha256": "8b8c876cc9429d1c9d51d25a08fa3513398370b6b527067cb5d3982ca988bf3e"
+        }
+      ]
+    },
+    {
+      "id": "lsp-plugins",
+      "name": "LSP Plugins",
+      "kind": "effect",
+      "version": "1.2.37",
+      "homepage": "https://lsp-plug.in/",
+      "license": "LGPL-3.0-only",
+      "licenseUrl": "https://github.com/lsp-plugins/lsp-plugins/blob/1.2.37/COPYING.LESSER",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/lsp-plugins/lsp-plugins/releases/download/1.2.37/lsp-plugins-src-1.2.37.tar.gz",
+      "notes": "Official binaries exist for Linux and FreeBSD only.",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/lsp-plugins/lsp-plugins/releases/download/1.2.37/lsp-plugins-1.2.37-Linux-x86_64.7z",
+          "size": 38726486,
+          "sha256": "bbdfbfce4591ea07e7ac9dac0b1aca8ea7ccf9d850aafbf9ac0a347a1340ee55"
+        }
+      ]
+    },
+    {
+      "id": "x42-plugins",
+      "name": "x42 Plugins",
+      "kind": "effect",
+      "version": "",
+      "homepage": "https://x42-plugins.com/x42/",
+      "license": "GPL-2.0-or-later",
+      "licenseUrl": "https://github.com/x42/fil4.lv2/blob/master/COPYING",
+      "redistributable": true,
+      "delivery": "source",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/x42/x42-plugins",
+      "notes": "The repository is meant for distribution packagers. Must be built from source or installed from the Linux distribution.",
+      "downloads": []
+    },
+    {
+      "id": "wolf-shaper",
+      "name": "Wolf Shaper",
+      "kind": "effect",
+      "version": "1.0.2",
+      "homepage": "https://wolf-plugins.github.io/wolf-shaper/",
+      "license": "GPL-3.0-only",
+      "licenseUrl": "https://github.com/wolf-plugins/wolf-shaper/blob/v1.0.2/LICENSE",
+      "redistributable": true,
+      "delivery": "bundle",
+      "linuxAvailable": true,
+      "sourceUrl": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2-source.tar.gz",
+      "downloads": [
+        {
+          "platform": "linux-x64",
+          "url": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2-linux-x64.zip",
+          "size": 5089663,
+          "sha256": "8b844e9b535d2b8a8a07fc6cec207beae8161f7d6da36e4a856a766aa441b848"
+        },
+        {
+          "platform": "windows-x64",
+          "url": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2+20230515144200-windows-x64.zip",
+          "size": 5481008,
+          "sha256": "42a703a5f71b19855d9213d57f2261d2182c73c73d39730775188df3e4c47da9"
+        },
+        {
+          "platform": "macos",
+          "url": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2-macos-universal.zip",
+          "size": 5980398,
+          "sha256": "19bba017c8eed9b697712d0f1e769ab30eb785534c152e6783017735fe73de03"
+        }
+      ]
+    },
+    {
+      "id": "fluidr3-gm",
+      "name": "FluidR3 GM",
+      "kind": "samples",
+      "version": "3.1",
+      "homepage": "https://packages.debian.org/source/sid/fluid-soundfont",
+      "license": "MIT",
+      "licenseUrl": "https://metadata.ftp-master.debian.org/changelogs/main/f/fluid-soundfont/unstable_copyright",
+      "redistributable": true,
+      "delivery": "core",
+      "linuxAvailable": true,
+      "attribution": "FluidR3 GM SoundFont, Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe",
+      "notes": "All 128 General MIDI instruments. The original site is gone; Debian preserves the original archive and its license.",
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz",
+          "size": 134835922,
+          "sha256": "2621acaa1c78e4abdb24bdd163230cc577e61276936d6aa6e3180582142f0343"
+        }
+      ]
+    },
+    {
+      "id": "salamander-grand",
+      "name": "Salamander Grand Piano",
+      "kind": "samples",
+      "version": "3+20161209",
+      "homepage": "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html",
+      "license": "CC-BY-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "attribution": "Salamander Grand Piano V3 by Alexander Holm, CC-BY-3.0",
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Piano/SalamanderGrandPiano/SalamanderGrandPianoV3+20161209_44khz16bit.tar.xz",
+          "size": 412313804,
+          "sha256": "58750eb1366761e187f71ddb9b932355ea894d28ec4331e74ab8acb44c819936"
+        }
+      ]
+    },
+    {
+      "id": "upright-piano-kw",
+      "name": "Upright Piano KW",
+      "kind": "samples",
+      "version": "20220221",
+      "homepage": "https://github.com/freepats/upright-piano-KW",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/upright-piano-KW/releases/download/v1.0.0/UprightPianoKW-20220221.zip",
+          "size": 32413525,
+          "sha256": "3d602dcff94bcf9fb9b2d78df8c689814c895fd2776ee104a95b73c44bdc7e18"
+        }
+      ]
+    },
+    {
+      "id": "vsco2-ce",
+      "name": "VSCO 2 Community Edition",
+      "kind": "samples",
+      "version": "1.1.0-sfz",
+      "homepage": "https://versilian-studios.com/vsco-community/",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://github.com/sgossner/VSCO-2-CE/blob/SFZ/LICENSE",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "attribution": "VSCO 2: Community Edition by Versilian Studios / Sam Gossner and Ivy Audio / Simon Dalzell",
+      "notes": "Strings, brass, woodwinds and percussion with SFZ mappings, pinned to a commit of the SFZ branch. Credit is requested, not required.",
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/sgossner/VSCO-2-CE/archive/6dd651d55dde97fd4028699be9d4481f26917891.tar.gz",
+          "size": 2302158196,
+          "sha256": "bbd116c767cccc48778c43d79568fd19ee1c48d748444792ae95a944d54dac74"
+        }
+      ]
+    },
+    {
+      "id": "avl-drumkits",
+      "name": "AVL Drumkits",
+      "kind": "samples",
+      "version": "1.1.0",
+      "homepage": "https://www.bandshed.net/avldrumkits/",
+      "license": "CC-BY-SA-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "attribution": "AVL Drumkits (Black Pearl, Red Zeppelin) by Glen MacArthur, CC-BY-SA-3.0",
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/studiorack/avl-drumkits/releases/download/v1.1.0/avl-drumkits.zip",
+          "size": 16025852,
+          "sha256": "4a4ac29d1a373b8e4beb76995659198c6674907df9abd48ccd8736fb72d3e59a"
+        }
+      ]
+    },
+    {
+      "id": "muldjordkit",
+      "name": "MuldjordKit",
+      "kind": "samples",
+      "version": "20201018",
+      "homepage": "https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "attribution": "MuldjordKit recorded by Lars Muldjord, assembled by roberto@zenvoid.org for FreePats, CC-BY-4.0",
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/muldjordkit/releases/download/2020-10-18/MuldjordKit-SFZ+FLAC-20201018.7z",
+          "size": 165026479,
+          "sha256": "89261006296a9a4d93dfda2c1c5a3925215e24329f408c2c8bc1bcf6ea123c8f"
+        }
+      ]
+    },
+    {
+      "id": "freepats-finger-bass",
+      "name": "FreePats Finger Bass YR",
+      "kind": "samples",
+      "version": "20190930",
+      "homepage": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/electric-bass-YR/releases/download/2019-09-30/FingerBassYR-SFZ+FLAC-20190930.7z",
+          "size": 3252347,
+          "sha256": "36f87ec9eb086ef25050312522aacf71213c582f46989e0c5a12681304596587"
+        }
+      ]
+    },
+    {
+      "id": "freepats-picked-bass",
+      "name": "FreePats Picked Bass YR",
+      "kind": "samples",
+      "version": "20190930",
+      "homepage": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/electric-bass-YR/releases/download/2019-09-30/PickedBassYR-SFZ+FLAC-20190930.7z",
+          "size": 2819607,
+          "sha256": "aa7650fc206a7ed83ecafa36a24572e1f4ea041938182b981bf111b99e1b8e85"
+        }
+      ]
+    },
+    {
+      "id": "freepats-electric-guitar-clean",
+      "name": "FreePats Electric Guitar FSBS Clean",
+      "kind": "samples",
+      "version": "20260807",
+      "homepage": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/electric-guitar-FSBS-clean/releases/download/2026-08-07/EGuitarFSBS-clean-SFZ+FLAC-20260807.7z",
+          "size": 123736791,
+          "sha256": "a929a3cbfc8289e325be56dab49f5fd560bbc3995c40b69f8f05caee380e8be3"
+        }
+      ]
+    },
+    {
+      "id": "freepats-electric-guitar-distorted",
+      "name": "FreePats Electric Guitar FSBS Distorted",
+      "kind": "samples",
+      "version": "20220911",
+      "homepage": "https://freepats.zenvoid.org/ElectricGuitar/distorted-electric-guitar.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/electric-guitar-FSBS-dist1/releases/download/2022-09-11/EGuitarFSBS-dist1-SFZ+FLAC-20220911.7z",
+          "size": 314238934,
+          "sha256": "86715a19fc8da8e9145203be9457d99476c0fe896a64f2adf21e184519302b14"
+        }
+      ]
+    },
+    {
+      "id": "freepats-classical-guitar",
+      "name": "FreePats Spanish Classical Guitar",
+      "kind": "samples",
+      "version": "20190618",
+      "homepage": "https://freepats.zenvoid.org/Guitar/acoustic-guitar.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Guitar/SpanishClassicalGuitar/SpanishClassicalGuitar-SFZ+FLAC-20190618.7z",
+          "size": 4713892,
+          "sha256": "903916921a21662d2237ade7f0e98e55de93cb7b86da219e4e10f4ad385b8f5e"
+        }
+      ]
+    },
+    {
+      "id": "freepats-harp",
+      "name": "FreePats Concert Harp",
+      "kind": "samples",
+      "version": "20200702",
+      "homepage": "https://freepats.zenvoid.org/OrchestralStrings/harp.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/OrchestralStrings/ConcertHarp/ConcertHarp-small-SFZ-20200702.tar.xz",
+          "size": 5070084,
+          "sha256": "5b543554eb1ffe5093f5cd6d1f8efc3ac4e0b73152f6505935b0167197503bf4"
+        }
+      ]
+    },
+    {
+      "id": "freepats-clarinet",
+      "name": "FreePats Clarinet",
+      "kind": "samples",
+      "version": "20190818",
+      "homepage": "https://freepats.zenvoid.org/Reed/clarinet.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Reed/Clarinet1/Clarinet-SFZ-20190818.tar.xz",
+          "size": 6963336,
+          "sha256": "481fd688f003fc4930e49123199fd88e7430376cb80f3ecfa685d7f610d20a98"
+        }
+      ]
+    },
+    {
+      "id": "freepats-tenor-sax",
+      "name": "FreePats Tenor Saxophone",
+      "kind": "samples",
+      "version": "20200717",
+      "homepage": "https://freepats.zenvoid.org/Reed/saxophone.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Reed/TenorSaxophone/TenorSaxophone-small-SFZ-20200717.tar.bz2",
+          "size": 6826938,
+          "sha256": "9be71bef00eb72287ad67491dec35490a480bae4a90c758d661cb97d3471e411"
+        }
+      ]
+    },
+    {
+      "id": "freepats-recorder",
+      "name": "FreePats Recorder",
+      "kind": "samples",
+      "version": "20201205",
+      "homepage": "https://freepats.zenvoid.org/Wind/recorder.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Wind/Recorder1/Recorder-SFZ+FLAC-20201205.7z",
+          "size": 9323066,
+          "sha256": "871910afe843f90b604acb6acca99697afd0113d4cb0871a93c7660cebab30f1"
+        }
+      ]
+    },
+    {
+      "id": "freepats-church-organ",
+      "name": "FreePats Church Organ",
+      "kind": "samples",
+      "version": "20190924",
+      "homepage": "https://freepats.zenvoid.org/Organ/pipe-organ.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Organ/ChurchOrganEmulation/ChurchOrganEmulation-SFZ-20190924.tar.xz",
+          "size": 13033856,
+          "sha256": "1f0b70a2c2af14cdf051ef2d256b3bb652e7d64c0fdc8bed06642ad2af916db9"
+        }
+      ]
+    },
+    {
+      "id": "freepats-rock-organ",
+      "name": "FreePats Rock Organ",
+      "kind": "samples",
+      "version": "20190715",
+      "homepage": "https://freepats.zenvoid.org/Organ/electric-organ.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Organ/RockOrganEmulation/RockOrganEmulation-SFZ-20190715.tar.xz",
+          "size": 12576272,
+          "sha256": "07321d9498dc31982c44ea9483919df3f426e3d392a15bb2947b0e3fe247f718"
+        }
+      ]
+    },
+    {
+      "id": "freepats-accordion",
+      "name": "FreePats Button Accordion HN",
+      "kind": "samples",
+      "version": "20240329",
+      "homepage": "https://freepats.zenvoid.org/Organ/accordion.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/button-accordion-HN/releases/download/2024-03-29/ButtonAccordionHN-SFZ+FLAC-20240329.7z",
+          "size": 5018321,
+          "sha256": "e5326a8830f0358faa195609fd21d0c1dbab899e39bd7f44b1590ebf2ce5035e"
+        }
+      ]
+    },
+    {
+      "id": "freepats-timpani",
+      "name": "FreePats Timpani",
+      "kind": "samples",
+      "version": "20240810",
+      "homepage": "https://freepats.zenvoid.org/Percussion/orchestral-percussion.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/timpani/releases/download/2024-08-10/Timpani-SFZ+FLAC-20240810.7z",
+          "size": 9373264,
+          "sha256": "c883b0db915232b4815418e9c6b18c5b4ed73f9f7d84de3ec25785f18b8dab85"
+        }
+      ]
+    },
+    {
+      "id": "freepats-tubular-bells",
+      "name": "FreePats Tubular Bells",
+      "kind": "samples",
+      "version": "20241130",
+      "homepage": "https://freepats.zenvoid.org/ChromaticPercussion/tubular-bells.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://github.com/freepats/tubular-bells1/releases/download/2024-11-30/TubularBells-SFZ+FLAC-20241130.7z",
+          "size": 14042014,
+          "sha256": "222d0cd92320525d4e3baafccfb37aa194ff71d8501b7fb878d6910abb8a25ec"
+        }
+      ]
+    },
+    {
+      "id": "freepats-xylophone",
+      "name": "FreePats Xylophone",
+      "kind": "samples",
+      "version": "20200706",
+      "homepage": "https://freepats.zenvoid.org/ChromaticPercussion/xylophone.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/ChromaticPercussion/Xylophone1/Xylophone-MediumMallets-SFZ-20200706.tar.xz",
+          "size": 4528996,
+          "sha256": "75a435a7bb5648409eadf1767040ef5f2f406342c4ed7f8ee868ccd9e17a0bbc"
+        }
+      ]
+    },
+    {
+      "id": "freepats-synth-percussion",
+      "name": "FreePats Synthesizer Percussion",
+      "kind": "samples",
+      "version": "20220718",
+      "homepage": "https://freepats.zenvoid.org/Percussion/electric-percussion.html",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "redistributable": true,
+      "delivery": "optional",
+      "linuxAvailable": true,
+      "downloads": [
+        {
+          "platform": "any",
+          "url": "https://freepats.zenvoid.org/Percussion/SynthesizerPercussion/SynthesizerPercussion-SFZ-20220718.7z",
+          "size": 1853650,
+          "sha256": "dbb2e5bb8268022fffa6dcc3d11a93368316038bf3ae81a965c58e9d490ed23b"
+        }
+      ]
+    },
+    {
+      "id": "discord-sfz-gm",
+      "name": "Discord SFZ GM Bank",
+      "kind": "samples",
+      "version": "7a9c478",
+      "homepage": "https://github.com/sfzinstruments/Discord-SFZ-GM-Bank",
+      "license": "LicenseRef-unverified",
+      "licenseUrl": "https://github.com/sfzinstruments/Discord-SFZ-GM-Bank/blob/7a9c478/README.md",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": true,
+      "notes": "The README allows only CC0, CC-BY and equivalent samples and says each .sfz file states its license, but 131 of the 149 .sfz files state none. Not shipped until upstream documents them.",
+      "downloads": []
+    },
+    {
+      "id": "vital",
+      "name": "Vital (free tier)",
+      "kind": "instrument",
+      "version": "",
+      "homepage": "https://vital.audio/",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://vital.audio/",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": true,
+      "notes": "Needs a free account.",
+      "downloads": []
+    },
+    {
+      "id": "tal-noisemaker",
+      "name": "TAL-NoiseMaker",
+      "kind": "instrument",
+      "version": "",
+      "homepage": "https://tal-software.com/products/tal-noisemaker",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://tal-software.com/products/tal-noisemaker",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": true,
+      "notes": "Free of charge under the vendor's own license.",
+      "downloads": []
+    },
+    {
+      "id": "tyrell-n6",
+      "name": "u-he TyrellN6",
+      "kind": "instrument",
+      "version": "",
+      "homepage": "https://u-he.com/products/tyrelln6/",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://u-he.com/products/tyrelln6/",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": true,
+      "notes": "Linux builds are considered beta by the vendor.",
+      "downloads": []
+    },
+    {
+      "id": "spitfire-labs",
+      "name": "Spitfire LABS",
+      "kind": "instrument",
+      "version": "",
+      "homepage": "https://splice.com/instrument/labs-instrument",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://splice.com/instrument/labs-instrument",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": false,
+      "notes": "LABS is now delivered through Splice INSTRUMENT; the old LABS page redirects there. No Linux build was found.",
+      "downloads": []
+    },
+    {
+      "id": "valhalla-supermassive",
+      "name": "Valhalla Supermassive",
+      "kind": "effect",
+      "version": "",
+      "homepage": "https://valhalladsp.com/shop/reverb/valhalla-supermassive/",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://valhalladsp.com/shop/reverb/valhalla-supermassive/",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": false,
+      "notes": "Windows and macOS only, as announced by the vendor.",
+      "downloads": []
+    },
+    {
+      "id": "kilohearts-essentials",
+      "name": "Kilohearts Essentials",
+      "kind": "effect",
+      "version": "",
+      "homepage": "https://kilohearts.com/products/kilohearts_essentials",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://kilohearts.com/products/kilohearts_essentials",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": false,
+      "notes": "Needs a free account. No Linux build was found.",
+      "downloads": []
+    },
+    {
+      "id": "melda-mfreefxbundle",
+      "name": "MeldaProduction MFreeFXBundle",
+      "kind": "effect",
+      "version": "",
+      "homepage": "https://www.meldaproduction.com/MFreeFXBundle",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://www.meldaproduction.com/MFreeFXBundle",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": false,
+      "notes": "Windows and macOS only, per the vendor's requirements.",
+      "downloads": []
+    },
+    {
+      "id": "analog-obsession",
+      "name": "Analog Obsession",
+      "kind": "effect",
+      "version": "",
+      "homepage": "https://www.patreon.com/analogobsession",
+      "license": "LicenseRef-proprietary",
+      "licenseUrl": "https://www.patreon.com/analogobsession",
+      "redistributable": false,
+      "delivery": "vendor",
+      "linuxAvailable": false,
+      "notes": "Distributed through Patreon. No Linux build was found.",
+      "downloads": []
+    }
+  ]
+}
