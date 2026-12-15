@@ -97,6 +97,7 @@ private:
     void dropAsset (const Asset& asset, Drop target, juce::UndoManager* undo);
     void modelChanged() override;
     void valuesChanged() override;
+    void automationMoved() override;
     bool showsValue (const juce::ValueTree& tree, const juce::Identifier& property) const override;
     void scrollBarMoved (juce::ScrollBar* bar, double start) override;
     void timerCallback() override;

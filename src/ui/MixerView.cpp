@@ -2,6 +2,7 @@
 
 #include "engine/ProcessorRegistry.h"
 #include "ui/Assets.h"
+#include "ui/AutomationTargets.h"
 #include "ui/DeletionEffect.h"
 
 namespace syntra
@@ -39,6 +40,8 @@ public:
         fader.textFromValueFunction = formatFader;
         fader.setPopupDisplayEnabled (true, false, nullptr);
         fader.onEdit = [this] (float value, juce::UndoManager* undo) { getInsert().setVolume (value, undo); };
+        attachTarget (context, pan, [this] { return createInsertTarget (index, "pan"); });
+        attachTarget (context, fader, [this] { return createInsertTarget (index, "volume"); });
         mute.onPress = [this] (bool exclusive)
         {
             if (exclusive)
@@ -113,9 +116,10 @@ public:
     void refreshValues()
     {
         const MixerInsert insert = getInsert();
-        pan.showValue (insert.getPan());
-        fader.showValue (insert.getVolume());
-        if (!juce::exactlyEqual (std::exchange (shownVolume, insert.getVolume()), insert.getVolume()))
+        showAutomatedValue (context, pan, createInsertTarget (index, "pan"), insert.getPan());
+        showAutomatedValue (context, fader, createInsertTarget (index, "volume"), insert.getVolume());
+        const float volume = static_cast<float> (fader.getValue());
+        if (!juce::exactlyEqual (std::exchange (shownVolume, volume), volume))
         {
             repaint (valueArea);
         }
@@ -151,7 +155,7 @@ public:
 
         g.setColour (findColour (themeTextDim));
         g.setFont (juce::FontOptions (10.5f));
-        g.drawText (formatFader (insert.getVolume()).upToFirstOccurrenceOf (" ", false, false), valueArea, juce::Justification::centred);
+        g.drawText (formatFader (fader.getValue()).upToFirstOccurrenceOf (" ", false, false), valueArea, juce::Justification::centred);
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
         g.drawText (index == 0 ? juce::String ("M") : juce::String (index), numberArea, juce::Justification::centred);
     }
@@ -584,6 +588,8 @@ bool MixerView::showsValue (const juce::ValueTree& tree, const juce::Identifier&
 {
     return tree.hasType (ids::INSERT) && (property == ids::volume || property == ids::pan);
 }
+
+void MixerView::automationMoved() { valuesChanged(); }
 
 void MixerView::valuesChanged()
 {

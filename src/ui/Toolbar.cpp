@@ -1,5 +1,6 @@
 #include "ui/Toolbar.h"
 
+#include "ui/AutomationTargets.h"
 namespace syntra
 {
 namespace
@@ -89,6 +90,9 @@ Toolbar::Toolbar (UiContext& c)
     tempo.onEdit = [this] (float value, juce::UndoManager* undo) { context.project.setBpm (static_cast<double> (value), undo); };
     masterVolume.textFromValueFunction = formatFader;
     masterVolume.onEdit = [this] (float value, juce::UndoManager* undo) { context.project.setMasterVolume (value, undo); };
+
+    attachTarget (context, tempo, [] { return juce::String ("tempo"); });
+    attachTarget (context, masterVolume, [] { return juce::String ("master/volume"); });
 
     patternBox.setWantsKeyboardFocus (false);
     patternBox.setTooltip (TRANS ("Selected pattern"));
@@ -257,9 +261,12 @@ bool Toolbar::showsValue (const juce::ValueTree&, const juce::Identifier& proper
 
 void Toolbar::valuesChanged()
 {
-    tempo.showValue (context.project.getBpm());
-    masterVolume.showValue (context.project.getMasterVolume());
+    const std::optional<float> automatedTempo = context.automation.getValue ("tempo");
+    tempo.showValue (automatedTempo.has_value() ? automationToBpm (*automatedTempo) : context.project.getBpm());
+    showAutomatedValue (context, masterVolume, "master/volume", context.project.getMasterVolume());
 }
+
+void Toolbar::automationMoved() { valuesChanged(); }
 
 void Toolbar::timerCallback()
 {

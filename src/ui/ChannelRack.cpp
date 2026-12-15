@@ -1,6 +1,7 @@
 #include "ui/ChannelRack.h"
 
 #include "engine/ProcessorRegistry.h"
+#include "ui/AutomationTargets.h"
 #include "ui/ChannelActions.h"
 #include "ui/DeletionEffect.h"
 #include "ui/ObjectActions.h"
@@ -357,6 +358,8 @@ public:
         pan.onEdit = [this] (float value, juce::UndoManager* undo) { getChannel().setPan (value, undo); };
         volume.textFromValueFunction = formatFader;
         volume.onEdit = [this] (float value, juce::UndoManager* undo) { getChannel().setVolume (value, undo); };
+        attachTarget (context, pan, [this] { return createChannelTarget (channelId, "pan"); });
+        attachTarget (context, volume, [this] { return createChannelTarget (channelId, "volume"); });
         insert.textFromValueFunction = [] (double value)
         { return value < 1.0 ? juce::String ("M") : juce::String (juce::roundToInt (value)); };
         insert.onEdit = [this] (float value, juce::UndoManager* undo) { getChannel().setMixerInsert (juce::roundToInt (value), undo); };
@@ -418,8 +421,8 @@ public:
     void refreshValues()
     {
         const Channel channel = getChannel();
-        pan.showValue (channel.getPan());
-        volume.showValue (channel.getVolume());
+        showAutomatedValue (context, pan, createChannelTarget (channelId, "pan"), channel.getPan());
+        showAutomatedValue (context, volume, createChannelTarget (channelId, "volume"), channel.getVolume());
     }
 
     void refresh (int numSteps)
@@ -1582,6 +1585,8 @@ bool ChannelRack::showsValue (const juce::ValueTree& tree, const juce::Identifie
 {
     return property == ids::swing || (tree.hasType (ids::CHANNEL) && (property == ids::volume || property == ids::pan));
 }
+
+void ChannelRack::automationMoved() { valuesChanged(); }
 
 void ChannelRack::valuesChanged()
 {

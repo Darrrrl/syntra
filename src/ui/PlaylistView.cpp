@@ -1,6 +1,7 @@
 #include "ui/PlaylistView.h"
 
 #include "ui/Assets.h"
+#include "ui/AutomationProperties.h"
 #include "ui/ChannelActions.h"
 #include "ui/ClipProperties.h"
 #include "ui/Cursors.h"
@@ -374,6 +375,20 @@ public:
         }
     }
 
+    void showAutomation (const juce::String& automationId)
+    {
+        for (const Clip& clip : context.project.getClips())
+        {
+            if (isCurve (clip) && clip.getRefId() == automationId)
+            {
+                selection.assign (1, clip);
+                pauseFollowing();
+                showClip (clip);
+                return;
+            }
+        }
+    }
+
     void setStretching (bool shouldStretch) { stretching = shouldStretch; }
 
     void setSnap (juce::int64 ticks)
@@ -460,6 +475,17 @@ public:
         {
             repaint();
         }
+        const AutomationCurve::Hit point = findCurvePoint (clip, event.position);
+        if (std::exchange (hoveredPoint, point) != point)
+        {
+            repaint();
+        }
+        if (point)
+        {
+            setMouseCursor (point.kind == AutomationCurve::Hit::Kind::Bend ? juce::MouseCursor::UpDownResizeCursor
+                                                                           : juce::MouseCursor::PointingHandCursor);
+            return;
+        }
         const std::optional<Drag> handle = findHandle (clip, event.position);
         if (std::exchange (hoveredHandle, handle) != handle)
         {
@@ -535,6 +561,8 @@ public:
             showClipMenu (pressed);
             return;
         }
+        if (pressCurve (pressed, event))
+            return;
         if (event.mods.isRightButtonDown())
         {
             context.beginEdit (TRANS ("Delete clips"));
@@ -591,6 +619,11 @@ public:
             updateMarquee (event);
             return;
         }
+        if (drag == Drag::Curve)
+        {
+            edits.run ([this, position = event.position, mods = event.mods] { dragCurve (position, mods); });
+            return;
+        }
         if (!dragged.isValid() || !event.mouseWasDraggedSinceMouseDown())
             return;
 
@@ -637,6 +670,7 @@ public:
             selection.assign (1, dragged);
         }
         clickedInSelection = false;
+        curve.release();
         if (drag == Drag::Loop)
         {
             loopBar.endDrag (event);
@@ -730,12 +764,10 @@ public:
             return;
         if (!clip.isValid())
             return;
-        if (canStretch (clip))
-        {
-            showProperties (clip);
+        if (findCurvePoint (clip, event.position))
             return;
-        }
-        showClipMenu (clip);
+
+        showProperties (clip);
     }
 
     void mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
@@ -1034,7 +1066,8 @@ private:
         FadeIn,
         FadeOut,
         Gain,
-        MuteTracks
+        MuteTracks,
+        Curve
     };
 
     juce::Rectangle<int> getContentArea() const
@@ -1101,7 +1134,7 @@ private:
     bool isOverLeftEdge (const Clip& clip, juce::Point<float> position) const
     {
         const juce::Rectangle<float> bounds = getClipBounds (clip);
-        return clip.getKind() != "automation" && position.x < bounds.getX() + juce::jmin (kResizeEdge, bounds.getWidth() * 0.2f);
+        return position.x < bounds.getX() + juce::jmin (kResizeEdge, bounds.getWidth() * 0.2f);
     }
 
     juce::Rectangle<float> getClipMenuArea (const Clip& clip) const
@@ -1617,8 +1650,94 @@ private:
         original.clip.setStart (drag == Drag::ResizeLeft ? end - newLength : original.start, undo);
     }
 
+    static bool isCurve (const Clip& clip) { return clip.getKind() == "automation"; }
+
+    juce::Rectangle<float> getClipBody (const Clip& clip) const
+    {
+        return getClipBounds (clip).reduced (0.5f, 1.0f).withTrimmedTop (kClipHeaderHeight + 2.0f).withTrimmedBottom (3.0f);
+    }
+
+    AutomationCurve::View getCurveView (const Clip& clip) const
+    {
+        AutomationCurve::View view;
+        view.area = getClipBody (clip);
+        view.pixelsPerTick = grid.pixelsPerTick;
+        view.offset = clip.getOffset();
+        view.origin = clip.getStart() - clip.getOffset();
+        view.snapTicks = juce::jmin (grid.snapTicks, grid.beatTicks);
+        return view;
+    }
+
+    AutomationCurve::Hit findCurvePoint (const Clip& clip, juce::Point<float> position) const
+    {
+        if (!clip.isValid() || !isCurve (clip))
+            return {};
+
+        const AutomationCurve::Hit hit =
+            AutomationCurve::find (context.project.findAutomation (clip.getRefId()), getCurveView (clip), position);
+        return hit.kind == AutomationCurve::Hit::Kind::Line ? AutomationCurve::Hit() : hit;
+    }
+
+    bool pressCurve (const Clip& clip, const juce::MouseEvent& event)
+    {
+        if (!clip.isValid() || !isCurve (clip) || event.mods.isCommandDown() || !getClipBody (clip).contains (event.position))
+            return false;
+
+        const Automation automation = context.project.findAutomation (clip.getRefId());
+        const AutomationCurve::Hit hit = findCurvePoint (clip, event.position);
+        if (!automation.isValid() || (!hit && !event.mods.isRightButtonDown()))
+            return false;
+        if (hit && event.mods.isPopupMenu())
+        {
+            curve.showMenu (automation, hit, *this);
+            return true;
+        }
+
+        dragged = clip;
+        drag = Drag::Curve;
+        if (hit)
+        {
+            curve.press (automation, getCurveView (clip), hit, event);
+        }
+        else
+        {
+            curve.addPoint (automation, getCurveView (clip), event);
+        }
+        showTip (event.position, curve.getText (getCurveView (clip)));
+        return true;
+    }
+
+    void dragCurve (juce::Point<float> position, const juce::ModifierKeys& mods)
+    {
+        if (!curve.isDragging() || !dragged.isValid())
+            return;
+
+        const AutomationCurve::View view = getCurveView (dragged);
+        curve.drag (view, position, mods);
+        showTip (position, curve.getText (view));
+    }
+
+    void showCurveWindow (const Clip& clip)
+    {
+        std::unique_ptr<AutomationProperties> window = std::make_unique<AutomationProperties> (context, clip);
+        window->onClose = [this] { propertiesBox.dismiss(); };
+        window->onDelete = [this, clip]
+        {
+            selection.assign (1, clip);
+            deleteSelection();
+        };
+        const juce::Rectangle<int> shown = getClipBounds (clip).toNearestInt().getIntersection (getClipArea());
+        propertiesBox.show (*this, shown, std::move (window));
+    }
+
     void showProperties (const Clip& clip)
     {
+        if (isCurve (clip))
+        {
+            showCurveWindow (clip);
+            return;
+        }
+
         std::unique_ptr<ClipProperties> window = std::make_unique<ClipProperties> (context, clip);
         window->onClose = [this] { propertiesBox.dismiss(); };
         const juce::Rectangle<int> shown = getClipBounds (clip).toNearestInt().getIntersection (getClipArea());
@@ -1643,6 +1762,23 @@ private:
         };
 
         juce::PopupMenu menu;
+        if (isCurve (clip))
+        {
+            addItem (menu, TRANS ("Edit curve") + "...", true, false, [] (PlaylistCanvas& canvas, Clip c) { canvas.showProperties (c); });
+            juce::PopupMenu shapes;
+            for (const AutomationShapeInfo& info : getAutomationShapes())
+            {
+                addItem (shapes, TRANS (info.name), true, false,
+                         [shape = info.shape] (PlaylistCanvas& canvas, Clip c)
+                         {
+                             applyAutomationShape (canvas.context, canvas.context.project.findAutomation (c.getRefId()),
+                                                   juce::Range<juce::int64>::withStartAndLength (c.getOffset(), c.getLength()), shape,
+                                                   canvas.context.beginEdit (TRANS ("Ready-made curves")));
+                         });
+            }
+            menu.addSubMenu (TRANS ("Ready-made curves"), shapes);
+            menu.addSeparator();
+        }
         if (canStretch (clip))
         {
             addItem (menu, TRANS ("Clip properties") + "...", true, false,
@@ -1935,7 +2071,7 @@ private:
                         juce::Justification::centredLeft);
         }
 
-        const juce::Rectangle<float> body = bounds.withTrimmedTop (kClipHeaderHeight + 2.0f).withTrimmedBottom (3.0f);
+        const juce::Rectangle<float> body = getClipBody (clip);
         if (isPattern)
         {
             const double speed = clip.getSpeed();
@@ -1960,7 +2096,10 @@ private:
         }
         else if (automation.isValid())
         {
-            paintAutomation (g, automation, body, colour.withMultipliedAlpha (alpha));
+            const bool editing = drag == Drag::Curve && clip == dragged;
+            const bool showsPoints = editing || (drag == Drag::None && clip == hovered) || isSelected (clip);
+            AutomationCurve::paint (g, automation, getCurveView (clip), colour.withMultipliedAlpha (alpha), showsPoints,
+                                    editing ? curve.getDragged() : (clip == hovered ? hoveredPoint : AutomationCurve::Hit()), *this);
         }
 
         paintHandles (g, clip, colour);
@@ -1980,37 +2119,6 @@ private:
             return TRANS ("Audio");
 
         return waveforms.isMissing (sound.getPath()) ? sound.getName() + "  (" + TRANS ("File not found") + ")" : sound.getName();
-    }
-
-    void paintAutomation (juce::Graphics& g, const Automation& automation, juce::Rectangle<float> area, juce::Colour colour) const
-    {
-        const std::vector<AutomationPoint> points = automation.getPoints();
-        if (points.empty())
-            return;
-
-        juce::Path line;
-        for (const AutomationPoint& point : points)
-        {
-            const juce::Point<float> position (area.getX() + grid.lengthToWidth (point.getTick()),
-                                               area.getBottom() - point.getValue() * area.getHeight());
-            if (line.isEmpty())
-            {
-                line.startNewSubPath (area.getX(), position.y);
-            }
-            line.lineTo (position);
-        }
-        line.lineTo (area.getRight(), line.getCurrentPosition().y);
-
-        juce::Path fill (line);
-        fill.lineTo (area.getBottomRight());
-        fill.lineTo (area.getBottomLeft());
-        fill.closeSubPath();
-        const juce::Graphics::ScopedSaveState state (g);
-        g.reduceClipRegion (area.expanded (0.0f, 2.0f).toNearestInt());
-        g.setColour (colour.withMultipliedAlpha (0.22f));
-        g.fillPath (fill);
-        g.setColour (colour);
-        g.strokePath (line, juce::PathStrokeType (1.6f));
     }
 
     UiContext& context;
@@ -2044,6 +2152,8 @@ private:
     Clip hovered;
     int selectedTrack = -1;
     std::optional<Drag> hoveredHandle;
+    AutomationCurve curve{context};
+    AutomationCurve::Hit hoveredPoint;
     float lastHandleY = 0.0f;
     float handleGain = 0.0f;
     float lastMuteY = 0.0f;
@@ -2122,6 +2232,8 @@ void PlaylistView::renameSelectedPattern()
     const juce::Rectangle<int> row = picker->renameSelected();
     scrollIntoView (pickerViewport, row);
 }
+
+void PlaylistView::showAutomation (const juce::String& automationId) { canvas->showAutomation (automationId); }
 
 void PlaylistView::toggleStretch()
 {
@@ -2205,7 +2317,10 @@ void PlaylistView::paintOverChildren (juce::Graphics& g)
     paintKeyCursor (g, getLocalArea (picker.get(), row).toFloat(), *this);
 }
 
-bool PlaylistView::showsValue (const juce::ValueTree& tree, const juce::Identifier&) const { return tree.hasType (ids::CLIP); }
+bool PlaylistView::showsValue (const juce::ValueTree& tree, const juce::Identifier&) const
+{
+    return tree.hasType (ids::CLIP) || tree.hasType (ids::POINT);
+}
 
 void PlaylistView::valuesChanged() { canvas->refresh(); }
 

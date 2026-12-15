@@ -190,7 +190,7 @@ private:
     static float applyFilter (const FilterCoefficients& coefficients, FilterState& state, float input, FilterType type) noexcept;
     void renderVoice (Voice& voice, const Settings& settings, juce::AudioBuffer<float>& buffer, int start, int numSamples) const noexcept;
 
-    std::array<std::atomic<float>*, kNumParameters> parameters{};
+    std::array<ParamRef, kNumParameters> parameters{};
     std::array<float, kSineSize + 1> sine{};
     std::array<Voice, kNumVoices> voices{};
     std::array<HeldNote, kMaxHeldNotes> heldNotes{};

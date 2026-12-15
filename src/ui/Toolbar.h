@@ -28,6 +28,7 @@ public:
 private:
     void modelChanged() override;
     void valuesChanged() override;
+    void automationMoved() override;
     bool showsValue (const juce::ValueTree& tree, const juce::Identifier& property) const override;
     void timerCallback() override;
 

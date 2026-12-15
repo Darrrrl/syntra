@@ -2,6 +2,7 @@
 
 #include "engine/EngineFacade.h"
 #include "model/Model.h"
+#include "ui/AutomationFollower.h"
 #include "ui/Recording.h"
 #include "ui/Scale.h"
 #include "ui/ScrollOptions.h"
@@ -99,6 +100,7 @@ public:
     EngineFacade& engine;
     std::function<void (PanelId)> showPanel;
     std::function<void (int insert, int slot)> openEffect;
+    std::function<void (const juce::String& automationId)> showAutomation;
     std::function<void (const juce::MessageBoxOptions&, std::function<void (int)>)> showMessage;
     juce::ValueTree noteClipboard;
     juce::ValueTree stepBlock;
@@ -113,6 +115,7 @@ public:
     std::function<void()> optionsChanged;
     std::map<juce::String, SoundInfo> sounds;
     Recording recording;
+    AutomationFollower automation;
 
     Scale getScale() const { return Scale::load (project.getUiState()); }
     void setScale (const Scale& scale) { scale.store (project.getUiState()); }
@@ -154,7 +157,10 @@ private:
     std::map<int, juce::String> keyboardNotes;
 };
 
-class ModelView : public juce::Component, private juce::ValueTree::Listener, private juce::AsyncUpdater
+class ModelView : public juce::Component,
+                  private juce::ValueTree::Listener,
+                  private juce::AsyncUpdater,
+                  private AutomationFollower::Listener
 {
 public:
     explicit ModelView (UiContext& context);
@@ -169,6 +175,7 @@ public:
 protected:
     virtual void modelChanged() = 0;
     virtual void valuesChanged() {}
+    void automationMoved() override {}
     virtual bool showsValue (const juce::ValueTree&, const juce::Identifier&) const { return false; }
 
     UiContext& context;

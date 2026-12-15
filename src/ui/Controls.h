@@ -23,6 +23,7 @@ public:
     void setHint (const juce::String& newHint) { hint = newHint; }
     void setEditsImmediately (bool shouldEditImmediately) { editsImmediately = shouldEditImmediately; }
     void stepValue (float steps, const juce::ModifierKeys& mods);
+    void reset() { setValue (initialValue, juce::sendNotificationSync); }
 
     juce::String getTooltip() override;
     void mouseDown (const juce::MouseEvent& event) override;

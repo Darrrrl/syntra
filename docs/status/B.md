@@ -31,9 +31,11 @@
 ## In progress
 - `b/effect-windows` (issue #16): a click on a used mixer slot opens the effect (`EffectWindows`, `EffectEditor`), a right click shows the menu. `EffectDisplays` draws each effect (draggable curve for EQ and filter, gain reduction for compressor and limiter, echoes, waves). `EffectSpecs` holds the sections, hints and presets. The knob controls moved from `InstrumentPanel` to `ParameterControls` (`ParameterHost`, `ParameterSections`) and poll their values, so they follow automation. "Reacts to" adds a sidechain route. `changeProcessorState` also takes a mixer slot (`ProcessorPlace`).
 
+- `b/automation`: automation curves. A right click on a knob or fader (rack, mixer, master volume, tempo, instruments, effects) offers reset, "Automate" and connecting a MIDI knob (`showTargetMenu`, `attachTarget`); Alt+click resets. "Automate" places a curve with the current value on a free track. In the playlist a right click adds a point, points and the rings between them can be dragged (`AutomationCurve`), a double click opens a bigger editor with ready-made curves (`AutomationProperties`). `AutomationFollower` gives the views the played value of volume, pan and tempo. Sampler and synth read their parameters through `ParamRef`, so they follow automation. Open: issue #53 (the engine bends cut segments differently).
+
 ## Next
 - M1: MCP UI tools on top of the `UiBridge` (already implemented by `MainComponent`).
-- UI still missing: automation curve editing, sends, plugin windows and scanning (issue #23), recording settings (issue #41).
+- UI still missing: sends, plugin windows and scanning (issue #23), recording settings (issue #41).
 - A content installer that unpacks downloaded packs into `SYNTRA/Sounds`.
 
 ## Known issues

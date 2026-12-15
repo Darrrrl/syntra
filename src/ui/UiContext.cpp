@@ -16,7 +16,7 @@ namespace
     constexpr float kMeterDecay = 0.86f;
 } // namespace
 
-UiContext::UiContext (Project& p, EngineFacade& e) : project (p), engine (e), recording (p, e)
+UiContext::UiContext (Project& p, EngineFacade& e) : project (p), engine (e), recording (p, e), automation (p)
 {
     const juce::String previousSelection = project.getUiState()[kSelectedChannel].toString();
     if (!project.getState().hasProperty (ids::selectedChannel) && project.findChannel (previousSelection).isValid())
@@ -435,6 +435,7 @@ void UiContext::timerCallback()
         requestedMode.reset();
     }
     recording.update();
+    automation.update (engine.getTransportState());
     showKeyboardNotes();
     adoptEngineLoop();
     sendLoop();
@@ -454,10 +455,15 @@ void UiContext::timerCallback()
     }
 }
 
-ModelView::ModelView (UiContext& c) : context (c), state (c.project.getState()) { state.addListener (this); }
+ModelView::ModelView (UiContext& c) : context (c), state (c.project.getState())
+{
+    state.addListener (this);
+    context.automation.addListener (this);
+}
 
 ModelView::~ModelView()
 {
+    context.automation.removeListener (this);
     cancelPendingUpdate();
     state.removeListener (this);
 }
@@ -492,7 +498,7 @@ void ModelView::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Ide
     const std::array<juce::Identifier, 6> adjustable{ids::swing, ids::masterVolume, ids::bpm, ids::volume, ids::pan, ids::processorState};
     const std::array<juce::Identifier, 6> clipValues{ids::start, ids::length, ids::track, ids::gainDb, ids::fadeIn, ids::fadeOut};
     const bool changesClip = tree.hasType (ids::CLIP) && std::find (clipValues.begin(), clipValues.end(), property) != clipValues.end();
-    if (!changesClip && std::find (adjustable.begin(), adjustable.end(), property) == adjustable.end())
+    if (!changesClip && !tree.hasType (ids::POINT) && std::find (adjustable.begin(), adjustable.end(), property) == adjustable.end())
     {
         updateEverything();
         return;

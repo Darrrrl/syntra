@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/AutomationTargets.h"
 #include "ui/EffectDisplays.h"
 #include "ui/Icons.h"
 
@@ -43,6 +44,7 @@ private:
     BuiltinProcessor* getProcessor() const override;
     void beginChange (const juce::String& editName, bool continuesEdit) override;
     void commitChange() override;
+    juce::String getTargetOwner() const override { return createSlotTarget (insertIndex, slotIndex); }
     void modelChanged() override;
     void timerCallback() override;
 
