@@ -1,0 +1,27 @@
+# SYNTRA code style (JUCE-like). Run clang-format before committing.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++20
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 140
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Empty
+SpaceBeforeParens: NonEmptyParentheses
+PointerAlignment: Left
+ReferenceAlignment: Left
+NamespaceIndentation: Inner
+FixNamespaceComments: true
+IndentPPDirectives: BeforeHash
+AccessModifierOffset: -4
+BreakConstructorInitializers: BeforeComma
+PackConstructorInitializers: NextLine
+AlignAfterOpenBracket: Align
+BinPackArguments: true
+BinPackParameters: true
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve

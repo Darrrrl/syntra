@@ -6,7 +6,7 @@ Read `docs/PLAN.md` first. It is the source of truth. Two sessions work in paral
 
 ## Protocol (short version of PLAN §4)
 - Start of every task: `git fetch && git rebase origin/main`, `gh issue list --label for-<A|B>`, read `docs/status/A.md` and `docs/status/B.md`.
-- Work on branches `a/<topic>` / `b/<topic>`. Open a PR, then `gh pr merge --squash --auto`. Never push to `main` directly.
+- Work on branches `a/<topic>` / `b/<topic>`. Open a PR, wait for CI with `gh pr checks <pr> --watch --fail-fast`, and only when every check is green merge with `gh pr merge <pr> --squash --delete-branch`. (Auto-merge cannot wait for CI on a free private repo, so do this by hand.) Never push to `main` directly.
 - Contract files (`src/model/**`, `src/engine/EngineFacade.h`, `src/engine/ProcessorRegistry.h`, `src/mcp/ToolRegistry.h`, `docs/CONTRACT.md`) change only in small PRs labelled `contract`.
 - Need something from the other session? Open an issue labelled `for-A` or `for-B` (add `blocked` if waiting).
 - After each merged PR, update your own `docs/status/<A|B>.md`.
@@ -21,5 +21,25 @@ No allocation, no locks, no file/network I/O, no logging inside `processBlock` o
 - Project files: `.snt`. Never commit samples or plugin binaries (they go to `content/cache/`, gitignored).
 - clang-format before committing. Tests with Catch2; every PR adds or updates tests.
 
-## Build (filled in by Session A in M0)
-See the "Build" section below once it exists.
+## Build
+Arch packages: see docs/PLAN.md §6. Dependencies (JUCE 9, Catch2, ...) are downloaded by CPM into `.cache/cpm` on first configure.
+
+```bash
+cmake --preset debug          # or: release, rtsan (clang >= 20, RealtimeSanitizer)
+cmake --build --preset debug
+ctest --preset debug          # all tests
+./build/debug/src/syntra_artefacts/Debug/SYNTRA          # the app
+./build/debug/src/syntra-cli_artefacts/Debug/syntra-cli  # headless tool
+```
+(Release preset is RelWithDebInfo: paths contain `RelWithDebInfo` instead of `Debug`.)
+
+## Targets and where code goes
+- `syntra-juce`: all JUCE modules, compiled once. Never link `juce::juce_*` module targets anywhere else.
+- `syntra-core` (A): model, engine, hosting, fx, io, mcp. `syntra-ui` (B): ui, instruments, notation, content.
+- `syntra` (GUI app, `src/app`, B), `syntra-cli` (A), `syntra-tests` (Catch2, `tests/<module>/`).
+- Add new .cpp files to `src/CMakeLists.txt` in your own target's list; add tests to `tests/CMakeLists.txt`.
+- Built-in processors: subclass `syntra::BuiltinProcessor` (`src/engine/BuiltinProcessor.h`), register via
+  `registerBuiltin` from an explicit register function (B: `registerInstrumentBuiltins()` in `src/instruments/`),
+  which `src/app/Main.cpp` calls at startup next to `registerCoreBuiltins()`.
+- UI development without audio: `createFakeEngine (project.getState())`.
+- Real-time code: mark audio-thread functions with `SYNTRA_NONBLOCKING` (from BuiltinProcessor.h).

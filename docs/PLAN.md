@@ -14,7 +14,7 @@ Requirements gathered:
 
 | Topic | Decision |
 |---|---|
-| Stack | **C++20 + JUCE 8** (AGPLv3), CMake + Ninja, CPM.cmake for dependencies |
+| Stack | **C++20 + JUCE 9** (AGPLv3; pinned 9.0.7), CMake + Ninja, CPM.cmake for dependencies |
 | License | SYNTRA is **AGPLv3**, open source |
 | Platforms | Linux (primary dev, both laptops), Windows, macOS (CI-built) |
 | Workflow | **FL-style**: channel rack + patterns → patterns/audio/automation clips placed freely in a playlist; mixer inserts separate from channels |
@@ -235,7 +235,7 @@ void setUiBridge(UiBridge*);                   // set by B in app/ at startup
 
 | Library | Use | License |
 |---|---|---|
-| JUCE 8.x (latest tag) | framework, VST3/LV2 hosting, audio I/O, UI | AGPLv3 |
+| JUCE 9.0.7 | framework, VST3/LV2 hosting, audio I/O, UI | AGPLv3 |
 | CLAP SDK + clap-helpers (free-audio) | CLAP hosting | MIT |
 | ASIO SDK (Windows) | low-latency Windows I/O | GPLv3 since Oct 2025 (dual-licensed) |
 | sfizz | SFZ playback in the multisampler | BSD-2 |

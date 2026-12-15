@@ -1,0 +1,140 @@
+#include "model/Migrations.h"
+#include "model/Model.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace syntra;
+
+TEST_CASE ("Default project has the expected structure", "[model]")
+{
+    auto p = Project::createDefault();
+    CHECK (p->getBpm() == 130.0);
+    CHECK (p->getTimeSigNumerator() == 4);
+    CHECK (p->getPatterns().size() == 1);
+    CHECK (p->getTracks().size() == 16);
+    CHECK (p->getInserts().size() == 33);
+    CHECK (p->getInsert (0).getName() == "Master");
+    CHECK (p->getChannels().empty());
+    CHECK_FALSE (p->getUndoManager().canUndo());
+}
+
+TEST_CASE ("Channels and notes can be added, removed and undone", "[model]")
+{
+    auto p = Project::createDefault();
+    auto& um = p->getUndoManager();
+
+    um.beginNewTransaction ("add channel");
+    auto ch = p->addChannel ("Kick", "builtin:testtone", &um);
+    REQUIRE (ch.isValid());
+    CHECK (p->findChannel (ch.getId()).getName() == "Kick");
+
+    um.beginNewTransaction ("add notes");
+    auto pattern = p->getPatterns().front();
+    auto list = pattern.getNoteList (ch.getId(), true, &um);
+    list.addNote (0, 240, 36, 1.0f, &um);
+    list.addNote (960, 240, 36, 0.5f, &um);
+    CHECK (list.getNotes().size() == 2);
+
+    um.undo();
+    CHECK_FALSE (pattern.getNoteList (ch.getId(), false, nullptr).isValid());
+    um.redo();
+    CHECK (pattern.getNoteList (ch.getId(), false, nullptr).getNotes().size() == 2);
+
+    um.beginNewTransaction ("remove channel");
+    p->removeChannel (ch.getId(), &um);
+    CHECK (p->getChannels().empty());
+    CHECK_FALSE (pattern.getNoteList (ch.getId(), false, nullptr).isValid()); // notes removed too
+    um.undo();
+    CHECK (p->getChannels().size() == 1);
+    CHECK (pattern.getNoteList (ch.getId(), false, nullptr).getNotes().size() == 2);
+}
+
+TEST_CASE ("Setters clamp values", "[model]")
+{
+    auto p = Project::createDefault();
+    auto ch = p->addChannel ("Synth", "builtin:testtone", nullptr);
+    ch.setVolume (3.0f, nullptr);
+    ch.setPan (-5.0f, nullptr);
+    CHECK (ch.getVolume() == 1.0f);
+    CHECK (ch.getPan() == -1.0f);
+
+    auto note = Note (Note::create (-10, 0, 200, 2.0f));
+    CHECK (note.getStart() == 0);
+    CHECK (note.getLength() == 1);
+    CHECK (note.getKey() == 127);
+    CHECK (note.getVelocity() == 1.0f);
+}
+
+TEST_CASE ("Automation points stay sorted", "[model]")
+{
+    auto p = Project::createDefault();
+    auto a = p->addAutomation ("master/volume", "Master volume", nullptr);
+    a.addPoint (960, 0.5f, nullptr);
+    a.addPoint (0, 0.0f, nullptr);
+    a.addPoint (480, 1.0f, nullptr);
+    auto pts = a.getPoints();
+    REQUIRE (pts.size() == 3);
+    CHECK (pts[0].getTick() == 0);
+    CHECK (pts[1].getTick() == 480);
+    CHECK (pts[2].getTick() == 960);
+}
+
+TEST_CASE ("Mixer slots and routes", "[model]")
+{
+    auto p = Project::createDefault();
+    auto insert = p->getInsert (1);
+    insert.setSlotProcessor (2, "builtin:reverb", nullptr);
+    insert.setSlotProcessor (2, "builtin:delay", nullptr); // replaces
+    CHECK (insert.getSlots().size() == 1);
+    CHECK (insert.getSlot (2).getProcessorType() == "builtin:delay");
+    insert.addRoute (0, 0.8f, false, nullptr);
+    CHECK (insert.getRoutes().size() == 1);
+}
+
+TEST_CASE ("XML round trip preserves the project", "[model]")
+{
+    auto p = Project::createDefault();
+    auto ch = p->addChannel ("Bass", "builtin:testtone", nullptr);
+    p->getPatterns().front().getNoteList (ch.getId(), true, nullptr).addNote (0, 960, 40, 0.7f, nullptr);
+    p->addClip ("pattern", p->getPatterns().front().getId(), 0, 0, 3840, nullptr);
+    p->setBpm (98.5, nullptr);
+
+    const auto xml = p->toXmlString();
+    juce::String error;
+    auto loaded = Project::fromXmlString (xml, error);
+    REQUIRE (loaded != nullptr);
+    CHECK (error.isEmpty());
+    CHECK (loaded->toXmlString() == xml);
+    CHECK (loaded->getBpm() == 98.5);
+
+    auto loadedCh = loaded->findChannel (ch.getId());
+    REQUIRE (loadedCh.isValid());
+    auto notes = loaded->getPatterns().front().getNoteList (ch.getId(), false, nullptr).getNotes();
+    REQUIRE (notes.size() == 1);
+    CHECK (notes[0].getKey() == 40);
+    CHECK (notes[0].getLength() == 960);
+    CHECK (loaded->getClips().size() == 1);
+}
+
+TEST_CASE ("Loading rejects invalid and newer projects", "[model]")
+{
+    juce::String error;
+    CHECK (Project::fromXmlString ("not xml", error) == nullptr);
+    CHECK (error.isNotEmpty());
+
+    error = {};
+    CHECK (Project::fromXmlString ("<SOMETHING/>", error) == nullptr);
+    CHECK (error.contains ("Not a SYNTRA project"));
+
+    error = {};
+    const auto newer = "<PROJECT schemaVersion=\"" + juce::String (kSchemaVersion + 1) + "\"/>";
+    CHECK (Project::fromXmlString (newer, error) == nullptr);
+    CHECK (error.contains ("newer SYNTRA"));
+}
+
+TEST_CASE ("Fader law", "[model]")
+{
+    CHECK (faderToGain (0.8f) == 1.0f);
+    CHECK (faderToGain (0.0f) == 0.0f);
+    CHECK (std::abs (gainToFader (1.0f) - 0.8f) < 1e-6f);
+}
