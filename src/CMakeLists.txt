@@ -104,6 +104,7 @@ add_library(syntra-ui STATIC
     ui/LoopBar.cpp
     ui/Metronome.cpp
     ui/MixerView.cpp
+    ui/NoteLane.cpp
     ui/NoteThumbnail.cpp
     ui/NoteToolWindow.cpp
     ui/NoteTools.cpp

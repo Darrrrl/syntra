@@ -2,6 +2,7 @@
 
 #include "ui/Controls.h"
 #include "ui/Icons.h"
+#include "ui/NoteLane.h"
 
 namespace syntra
 {
@@ -25,6 +26,7 @@ public:
     NoteToolWindow* getToolWindow() const;
     /** Chooses the chord stamp (-1 = none, otherwise a notetools::Chord). */
     void setChord (int chord);
+    void setLane (NoteLane lane);
     void toggleSlideMode();
 
     void paint (juce::Graphics& g) override;
