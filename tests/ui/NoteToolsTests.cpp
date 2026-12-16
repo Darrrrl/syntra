@@ -221,3 +221,79 @@ TEST_CASE ("The tool window previews and makes one undo step", "[ui][notetools]"
     CHECK (note.getLength() == kPpq + 60);
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
 }
+
+TEST_CASE ("Chord stamps build the right keys", "[ui][notetools]")
+{
+    const Scale none;
+    CHECK (getChordKeys (60, Chord::Major, none) == std::vector<int>{60, 64, 67});
+    CHECK (getChordKeys (60, Chord::MinorSeventh, none) == std::vector<int>{60, 63, 67, 70});
+    CHECK (getChordKeys (60, Chord::Power, none) == std::vector<int>{60, 67, 72});
+    CHECK (getChordKeys (62, Chord::ScaleTriad, Scale (0, 0)) == std::vector<int>{62, 65, 69});
+    CHECK (getChordKeys (71, Chord::ScaleSeventh, Scale (0, 0)) == std::vector<int>{71, 74, 77, 81});
+    CHECK (getChordKeys (60, Chord::ScaleTriad, none) == std::vector<int>{60, 64, 67});
+    CHECK (getChordKeys (125, Chord::Major, none) == std::vector<int>{125});
+    CHECK (getChordNames().size() == static_cast<int> (Chord::ScaleSeventh) + 1);
+}
+
+TEST_CASE ("Strum spreads chords and keeps their ends", "[ui][notetools]")
+{
+    NoteFixture f;
+    const Note top = f.add (0, kPpq, 67);
+    const Note low = f.add (0, kPpq, 60);
+    const Note middle = f.add (0, kPpq, 64);
+    const Note alone = f.add (kPpq, kPpq, 50);
+    strum (f.list.getNotes(), {20, false, 0.5}, &f.undo);
+    CHECK (low.getStart() == 0);
+    CHECK (middle.getStart() == 20);
+    CHECK (top.getStart() == 40);
+    CHECK (top.getStart() + top.getLength() == kPpq);
+    CHECK (alone.getStart() == kPpq);
+    CHECK (top.getVelocity() == 0.25f);
+    CHECK (middle.getVelocity() == 0.375f);
+    CHECK (low.getVelocity() == 0.5f);
+}
+
+TEST_CASE ("Arpeggiate turns chords into runs", "[ui][notetools]")
+{
+    NoteFixture f;
+    f.add (0, kPpq, 64);
+    f.add (0, kPpq, 60);
+    f.add (0, kPpq, 67);
+    const auto keysOf = [] (std::vector<Note> notes)
+    {
+        std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.getStart() < b.getStart(); });
+        std::vector<int> keys;
+        for (const Note& note : notes)
+        {
+            keys.push_back (note.getKey());
+        }
+        return keys;
+    };
+
+    ArpOptions options;
+    options.step = kPpq / 8;
+    SECTION ("up")
+    {
+        const std::vector<Note> run = arpeggiate (f.list, f.list.getNotes(), options, &f.undo);
+        CHECK (keysOf (run) == std::vector<int>{60, 64, 67, 60, 64, 67, 60, 64});
+        CHECK (f.list.getNotes().size() == 8);
+        CHECK (run.front().getLength() == juce::roundToInt (kPpq / 8 * 0.9));
+        CHECK (f.undo.undo());
+        CHECK (keysOf (f.list.getNotes()) == std::vector<int>{64, 60, 67});
+    }
+    SECTION ("up and down over two octaves")
+    {
+        options.order = ArpOptions::Order::UpDown;
+        options.octaves = 2;
+        options.step = kPpq / 4;
+        CHECK (keysOf (arpeggiate (f.list, f.list.getNotes(), options, &f.undo)) == std::vector<int>{60, 64, 67, 72});
+        options.step = kPpq / 16;
+        CHECK (keysOf (arpeggiate (f.list, f.list.getNotes(), options, &f.undo)).size() == 16);
+    }
+    SECTION ("down")
+    {
+        options.order = ArpOptions::Order::Down;
+        options.step = kPpq / 4;
+        CHECK (keysOf (arpeggiate (f.list, f.list.getNotes(), options, &f.undo)) == std::vector<int>{67, 64, 60, 67});
+    }
+}
