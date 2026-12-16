@@ -178,6 +178,45 @@ juce::Path createIcon (Icon icon)
         path.addRectangle (18.6f, 3.8f, 1.4f, 11.5f);
         path.addQuadrilateral (9.6f, 5.8f, 20.0f, 3.8f, 20.0f, 7.0f, 9.6f, 9.0f);
         return path;
+    case Icon::Pencil:
+        addLine (path, 5.0f, 19.0f, 6.5f, 14.0f);
+        path.lineTo (16.0f, 4.5f);
+        path.lineTo (19.5f, 8.0f);
+        path.lineTo (10.0f, 17.5f);
+        path.closeSubPath();
+        addLine (path, 13.5f, 7.0f, 17.0f, 10.5f);
+        return stroked (path);
+    case Icon::Brush:
+    {
+        addLine (path, 19.5f, 4.5f, 12.0f, 12.0f);
+        juce::Path brush = stroked (path);
+        brush.addEllipse (4.5f, 12.0f, 8.0f, 7.5f);
+        return brush;
+    }
+    case Icon::Eraser:
+        addLine (path, 4.0f, 15.0f, 12.5f, 6.5f);
+        path.lineTo (19.5f, 13.5f);
+        path.lineTo (13.0f, 20.0f);
+        path.lineTo (9.0f, 20.0f);
+        path.closeSubPath();
+        addLine (path, 8.5f, 10.5f, 15.5f, 17.5f);
+        return stroked (path);
+    case Icon::Knife:
+    {
+        addLine (path, 15.5f, 8.5f, 20.5f, 3.5f);
+        juce::Path knife = stroked (path);
+        knife.addQuadrilateral (3.0f, 21.0f, 14.0f, 8.0f, 17.0f, 11.0f, 8.0f, 20.5f);
+        return knife;
+    }
+    case Icon::Select:
+        for (const juce::Point<float> corner : {juce::Point<float> (4.0f, 4.0f), {20.0f, 4.0f}, {4.0f, 20.0f}, {20.0f, 20.0f}})
+        {
+            const float dx = corner.x < 12.0f ? 4.5f : -4.5f;
+            const float dy = corner.y < 12.0f ? 4.5f : -4.5f;
+            addLine (path, corner.x + dx, corner.y, corner.x, corner.y);
+            path.lineTo (corner.x, corner.y + dy);
+        }
+        return stroked (path);
     case Icon::Menu:
         for (const float y : {5.0f, 12.0f, 19.0f})
         {

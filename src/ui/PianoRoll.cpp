@@ -42,13 +42,49 @@ namespace
     constexpr float kResizeEdge = 7.0f;
     constexpr juce::int64 kShortestNote = 30;
     constexpr juce::int64 kFineNudge = 10;
-    constexpr std::array<juce::int64, 6> kSnapValues{kPpq * 4, kPpq, kPpq / 2, kPpq / 4, kPpq / 8, kPpq / 3};
+    constexpr std::array<juce::int64, 9> kSnapValues{kPpq * 4, kPpq, kPpq / 2, kPpq / 4, kPpq / 8, kPpq * 2 / 3, kPpq / 3, kPpq / 6, 1};
+    constexpr juce::int64 kShortestChop = kPpq / 16;
 
     bool isBlackKey (int key) { return juce::MidiMessage::isMidiNoteBlack (key); }
 
     juce::String getKeyName (int key) { return juce::MidiMessage::getMidiNoteName (key, true, true, 4); }
 
-    juce::StringArray getSnapNames() { return {TRANS ("Bar"), TRANS ("Beat"), "1/8", "1/16", "1/32", "1/4 T"}; }
+    juce::StringArray getSnapNames()
+    {
+        return {TRANS ("Bar"), TRANS ("Beat"), "1/8", "1/16", "1/32", "1/4 T", "1/8 T", "1/16 T", TRANS ("None")};
+    }
+
+    struct ToolInfo
+    {
+        EditTool tool;
+        Icon icon;
+        const char* name;
+        juce::juce_wchar key;
+    };
+
+    constexpr std::array<ToolInfo, 5> kEditTools{{{EditTool::Draw, Icon::Pencil, NEEDS_TRANS ("Draw"), 'P'},
+                                                  {EditTool::Paint, Icon::Brush, NEEDS_TRANS ("Paint"), 'B'},
+                                                  {EditTool::Erase, Icon::Eraser, NEEDS_TRANS ("Erase"), 'D'},
+                                                  {EditTool::Slice, Icon::Knife, NEEDS_TRANS ("Slice"), 'C'},
+                                                  {EditTool::Select, Icon::Select, NEEDS_TRANS ("Select"), 'E'}}};
+
+    juce::String getToolHint (EditTool tool)
+    {
+        switch (tool)
+        {
+        case EditTool::Draw:
+            return TRANS ("Draw: a click places a note, dragging moves it");
+        case EditTool::Paint:
+            return TRANS ("Paint: dragging places a note at every step");
+        case EditTool::Erase:
+            return TRANS ("Erase: click or drag over notes to delete them");
+        case EditTool::Slice:
+            return TRANS ("Slice: drag a line across notes to cut them there");
+        case EditTool::Select:
+            return TRANS ("Select: drag a box around notes, or click one");
+        }
+        return {};
+    }
 
     juce::String formatPercent (double value) { return juce::String (juce::roundToInt (value * 100.0)) + " %"; }
 
@@ -224,13 +260,146 @@ public:
             juce::NullCheckedInvocation::invoke (context.optionsChanged);
             return;
         }
+        if (event.x < kKeyboardWidth && getNoteArea().withX (0).contains (event.getPosition()))
+        {
+            selectKey (getKeyboardKeyAt (event.position));
+            return;
+        }
         const Note note = findNoteAt (event.position);
         const bool justPlaced =
             std::find (placed.begin(), placed.end(), note) != placed.end() && juce::Time::getMillisecondCounter() - placedAt < 1000;
+        const NoteList ghost = findGhostListAt (event.position);
+        if (ghost.isValid() && (!note.isValid() || justPlaced))
+        {
+            juce::UndoManager& undo = context.project.getUndoManager();
+            if (justPlaced && undo.getUndoDescription() == TRANS ("Add note"))
+            {
+                undo.undo();
+            }
+            drag = Drag::None;
+            originals.clear();
+            selection.clear();
+            context.selectChannel (ghost.getChannelId());
+            return;
+        }
         if (event.mods.isLeftButtonDown() && note.isValid() && !event.mods.isAnyModifierKeyDown() && !justPlaced)
         {
             showNoteProperties (note);
         }
+    }
+
+    void selectKey (int key)
+    {
+        selection.clear();
+        for (const Note& note : getNotes())
+        {
+            if (note.getKey() == key)
+            {
+                selection.push_back (note);
+            }
+        }
+        repaint();
+    }
+
+    NoteList findGhostListAt (juce::Point<float> position) const
+    {
+        Pattern pattern = context.getSelectedPattern();
+        const Channel channel = context.getSelectedChannel();
+        if (!pattern.isValid() || !getNoteArea().toFloat().contains (position))
+            return {};
+
+        for (const NoteList& list : pattern.getNoteLists())
+        {
+            if (list.getChannelId() == channel.getId() || !context.project.findChannel (list.getChannelId()).isValid())
+                continue;
+
+            for (const Note& note : list.getNotes())
+            {
+                if (getNoteBounds (note).contains (position))
+                    return list;
+            }
+        }
+        return {};
+    }
+
+    void paintAt (juce::Point<float> position, bool free)
+    {
+        Pattern pattern = context.getSelectedPattern();
+        const Channel channel = context.getSelectedChannel();
+        if (!pattern.isValid() || !channel.isValid())
+            return;
+
+        const float x = juce::jlimit (static_cast<float> (kKeyboardWidth), static_cast<float> (getNoteArea().getRight() - 1), position.x);
+        const juce::int64 tick = grid.xToTick (x - static_cast<float> (kKeyboardWidth));
+        const juce::int64 step = juce::jmax (static_cast<juce::int64> (kShortestNote), lastLength);
+        if (!paintOrigin.has_value())
+        {
+            paintOrigin = free ? tick : grid.snapDown (tick);
+        }
+        const juce::int64 offset = tick - *paintOrigin;
+        const juce::int64 cells = offset >= 0 ? offset / step : -((-offset + step - 1) / step);
+        const juce::int64 start = *paintOrigin + cells * step;
+        const int key = yToKey (position.y);
+        if (start < 0 || !painted.insert ({start, key}).second)
+            return;
+
+        for (const Note& note : getNotes())
+        {
+            if (note.getStart() == start && note.getKey() == key)
+                return;
+        }
+        addNote (pattern, channel, start, key);
+        selection.insert (selection.end(), placed.begin(), placed.end());
+        startPreview (key);
+        juce::Timer::callAfterDelay (kKeyPreviewMs,
+                                     [self = juce::Component::SafePointer<PianoRollCanvas> (this)]
+                                     {
+                                         if (self != nullptr && self->drag != Drag::Paint)
+                                         {
+                                             self->stopPreview();
+                                         }
+                                     });
+        tipText = formatExactPosition (start, grid.barTicks, grid.beatTicks) + "   " + getKeyName (key);
+        tipPosition = position;
+        repaint();
+    }
+
+    juce::int64 getSliceTick (float x, bool free) const
+    {
+        const juce::int64 tick = grid.xToTick (x - static_cast<float> (kKeyboardWidth));
+        return juce::jmax (static_cast<juce::int64> (0), free ? tick : grid.snapNearest (tick));
+    }
+
+    void sliceNotes()
+    {
+        const int low = juce::jmin (yToKey (dragStart.y), yToKey (sliceEnd.y));
+        const int high = juce::jmax (yToKey (dragStart.y), yToKey (sliceEnd.y));
+        std::vector<Note> crossed;
+        for (const Note& note : getNotes())
+        {
+            if (note.getKey() >= low && note.getKey() <= high)
+            {
+                crossed.push_back (note);
+            }
+        }
+        const NoteList list = getNoteList();
+        if (crossed.empty() || !list.isValid())
+            return;
+
+        const std::vector<Note> pieces = notetools::slice (list, crossed, sliceTick, context.beginEdit (TRANS ("Slice notes")));
+        selection = pieces;
+    }
+
+    void paintSliceLine (juce::Graphics& g) const
+    {
+        if (drag != Drag::Slice)
+            return;
+
+        const float x = static_cast<float> (kKeyboardWidth) + grid.tickToX (sliceTick);
+        const float top = keyToY (juce::jmax (yToKey (dragStart.y), yToKey (sliceEnd.y)));
+        const float bottom = keyToY (juce::jmin (yToKey (dragStart.y), yToKey (sliceEnd.y))) + keyHeight;
+        g.setColour (findColour (themeAccent));
+        g.fillRect (juce::Rectangle<float> (x - 1.0f, top, 2.0f, bottom - top));
     }
 
     void showNoteProperties (const Note& note)
@@ -316,6 +485,16 @@ public:
         }
 
         const Note note = findNoteAt (event.position);
+        if (getNoteArea().contains (event.getPosition()) && editTool != EditTool::Draw && editTool != EditTool::Select)
+        {
+            const bool paintsOverNote = editTool == EditTool::Paint && note.isValid();
+            if (!paintsOverNote)
+            {
+                setEndHovered (false);
+                setMouseCursor (editTool == EditTool::Slice ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::CrosshairCursor);
+                return;
+            }
+        }
         const bool overEdge = note.isValid() && isOverEdge (note, event.position);
         if (overEdge)
         {
@@ -389,7 +568,7 @@ public:
         if (!getNoteArea().contains (event.getPosition()))
             return;
 
-        if (event.mods.isRightButtonDown())
+        if (event.mods.isRightButtonDown() || (editTool == EditTool::Erase && event.mods.isLeftButtonDown()))
         {
             context.beginEdit (TRANS ("Delete notes"));
             drag = Drag::Erase;
@@ -399,6 +578,28 @@ public:
         if (event.mods.isCommandDown())
         {
             startSelection (findAnyNoteAt (event.position));
+            return;
+        }
+        if (editTool == EditTool::Slice)
+        {
+            drag = Drag::Slice;
+            mouseDrag (event);
+            return;
+        }
+        const bool overNote = findNoteAt (event.position).isValid();
+        if (editTool == EditTool::Select && !overNote)
+        {
+            startSelection (Note());
+            return;
+        }
+        if (editTool == EditTool::Paint && !overNote)
+        {
+            context.beginEdit (TRANS ("Paint notes"));
+            drag = Drag::Paint;
+            painted.clear();
+            selection.clear();
+            paintOrigin.reset();
+            mouseDrag (event);
             return;
         }
 
@@ -438,6 +639,16 @@ public:
         case Drag::Marquee:
             updateMarquee (event.position);
             return;
+        case Drag::Paint:
+            paintAt (event.position, event.mods.isAltDown());
+            return;
+        case Drag::Slice:
+            sliceEnd = event.position;
+            sliceTick = getSliceTick (event.position.x, event.mods.isAltDown());
+            tipText = formatExactPosition (sliceTick, grid.barTicks, grid.beatTicks);
+            tipPosition = event.position;
+            repaint();
+            return;
         case Drag::Move:
         case Drag::Resize:
             if (event.mouseWasDraggedSinceMouseDown())
@@ -465,6 +676,10 @@ public:
         }
         noteMoves.finish();
         placeCarriedNote();
+        if (drag == Drag::Slice)
+        {
+            sliceNotes();
+        }
         tipText.clear();
         stopPreview();
         drag = Drag::None;
@@ -666,6 +881,15 @@ public:
             if (modifier && letter == character)
                 return runTool (tool);
         }
+        const bool shift = mods.isShiftDown() && !mods.isCommandDown() && !mods.isAltDown();
+        for (const ToolInfo& info : kEditTools)
+        {
+            if (shift && letter == info.key)
+            {
+                setEditTool (info.tool);
+                return true;
+            }
+        }
         return false;
     }
 
@@ -779,7 +1003,7 @@ public:
             return true;
         case toolChop:
             applyTool (TRANS ("Chop"), [this] (NoteList list, const std::vector<Note>& notes, juce::UndoManager* undo)
-                       { return notetools::chop (list, notes, grid.snapTicks, undo); });
+                       { return notetools::chop (list, notes, juce::jmax (grid.snapTicks, kShortestChop), undo); });
             return true;
         case toolFlipTime:
         case toolFlipPitch:
@@ -817,6 +1041,17 @@ public:
     void setToolButton (juce::Component& button) { toolButton = &button; }
 
     void setChord (int newChord) { chord = newChord; }
+
+    void setEditTool (EditTool newTool)
+    {
+        editTool = newTool;
+        repaint();
+        juce::NullCheckedInvocation::invoke (onEditToolChanged, editTool);
+    }
+
+    EditTool getEditTool() const { return editTool; }
+
+    std::function<void (EditTool)> onEditToolChanged;
 
     NoteToolWindow* getToolWindow() const { return toolWindow.getComponent(); }
 
@@ -965,6 +1200,8 @@ private:
         VelocityHeight,
         Erase,
         Marquee,
+        Paint,
+        Slice,
         Move,
         Resize
     };
@@ -1341,6 +1578,16 @@ private:
         if (!clickedInSelection && !placing)
         {
             selection.assign (1, note);
+        }
+        if (!placing && !resizing && event.mods.isShiftDown())
+        {
+            context.beginEdit (TRANS ("Copy notes"));
+            NoteList list = getNoteList();
+            for (const Note& selected : selection)
+            {
+                list.getTree().appendChild (selected.getTree().createCopy(), context.continueEdit());
+            }
+            clickedInSelection = false;
         }
 
         lastLength = note.getLength();
@@ -1838,6 +2085,7 @@ private:
         deletions.paint (g);
         paintKeyPosition (g);
         paintCarriedNote (g, channel.getColourValue());
+        paintSliceLine (g);
 
         const int end = area.getX() + juce::roundToInt (grid.tickToX (pattern.getLengthTicks()));
         g.setColour (findColour (themeBackground).withAlpha (0.55f));
@@ -2059,6 +2307,11 @@ private:
     std::vector<double> strumSettings;
     std::vector<double> arpSettings;
     int chord = -1;
+    EditTool editTool = EditTool::Draw;
+    std::set<std::pair<juce::int64, int>> painted;
+    std::optional<juce::int64> paintOrigin;
+    juce::Point<float> sliceEnd;
+    juce::int64 sliceTick = 0;
     int drawColour = 0;
     juce::uint32 placedAt = 0;
     std::vector<Note> placed;
@@ -2104,6 +2357,10 @@ PianoRoll::PianoRoll (UiContext& c)
     chordBox.setSelectedId (1, juce::dontSendNotification);
     chordBox.setTooltip (TRANS ("Chord stamp: a click places the whole chord"));
     chordBox.onChange = [this] { canvas->setChord (chordBox.getSelectedId() - 2); };
+    editToolButton.onClick = [this] { showEditTools(); };
+    canvas->onEditToolChanged = [this] (EditTool tool) { showEditTool (tool); };
+    showEditTool (EditTool::Draw);
+    addAndMakeVisible (editToolButton);
     slideButton.onClick = [this] { toggleSlideMode(); };
     addAndMakeVisible (slideButton);
     toolsButton.setTooltip (TRANS ("Quantize, legato, chop, flip and more, for the selected notes or all notes"));
@@ -2137,6 +2394,42 @@ NoteToolWindow* PianoRoll::getToolWindow() const { return canvas->getToolWindow(
 
 void PianoRoll::setLane (NoteLane lane) { canvas->setLane (lane); }
 
+void PianoRoll::setEditTool (EditTool tool) { canvas->setEditTool (tool); }
+
+EditTool PianoRoll::getEditTool() const { return canvas->getEditTool(); }
+
+void PianoRoll::showEditTool (EditTool tool)
+{
+    for (const ToolInfo& info : kEditTools)
+    {
+        if (info.tool == tool)
+        {
+            editToolButton.setIcon (info.icon);
+            editToolButton.setTooltip (getToolHint (tool) + " (Shift+" + juce::String::charToString (info.key) + ")");
+        }
+    }
+    editToolButton.setToggleState (tool != EditTool::Draw, juce::dontSendNotification);
+}
+
+void PianoRoll::showEditTools()
+{
+    juce::PopupMenu menu;
+    for (const ToolInfo& info : kEditTools)
+    {
+        menu.addItem (static_cast<int> (info.tool) + 1, TRANS (info.name) + " (Shift+" + juce::String::charToString (info.key) + ")", true,
+                      info.tool == canvas->getEditTool());
+    }
+    const juce::Component::SafePointer<PianoRoll> self (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (editToolButton),
+                        [self] (int result)
+                        {
+                            if (self != nullptr && result > 0)
+                            {
+                                self->setEditTool (static_cast<EditTool> (result - 1));
+                            }
+                        });
+}
+
 void PianoRoll::setChord (int chord) { chordBox.setSelectedId (chord + 2, juce::sendNotificationSync); }
 
 bool PianoRoll::escapePressed() { return canvas->escapePressed(); }
@@ -2168,19 +2461,21 @@ void PianoRoll::resized()
     juce::Rectangle<int> area = getLocalBounds();
     juce::Rectangle<int> header = area.removeFromTop (kToolbarHeight).reduced (8, 6);
     header.removeFromLeft (12);
-    const int right = 82 + 58 + 56 + 4 + 124 + 6 + 24 + 6 + 84 + 6 + 120;
+    const int right = 82 + 58 + 56 + 4 + 112 + 6 + 24 + 6 + 24 + 6 + 84 + 6 + 110;
     channelBox.setBounds (header.removeFromLeft (juce::jlimit (80, 170, header.getWidth() - right - 12)));
     snapBox.setBounds (header.removeFromRight (82));
     header.removeFromRight (58);
     rootBox.setBounds (header.removeFromRight (56));
     header.removeFromRight (4);
-    scaleBox.setBounds (header.removeFromRight (124));
+    scaleBox.setBounds (header.removeFromRight (112));
     header.removeFromRight (6);
     slideButton.setBounds (header.removeFromRight (24));
     header.removeFromRight (6);
+    editToolButton.setBounds (header.removeFromRight (24));
+    header.removeFromRight (6);
     toolsButton.setBounds (header.removeFromRight (84));
     header.removeFromRight (6);
-    chordBox.setBounds (header.removeFromRight (120));
+    chordBox.setBounds (header.removeFromRight (110));
     canvas->setBounds (area);
 }
 

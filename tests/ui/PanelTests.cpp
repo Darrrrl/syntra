@@ -2818,3 +2818,113 @@ TEST_CASE ("The piano roll edits pan, release, fine pitch and colours of notes",
         CHECK (list.getNotes().front().getColourIndex() == 0);
     }
 }
+
+TEST_CASE ("The piano roll's edit tools paint, erase, slice and select", "[ui][pianoroll]")
+{
+    UiFixture ui;
+    const Channel pad = ui.project->getChannels().back();
+    const Pattern lead = ui.project->getPatterns().back();
+    ui.context.selectPattern (lead.getId());
+    ui.context.selectChannel (pad.getId());
+    PianoRoll roll (ui.context);
+    roll.setSize (640, 460);
+    roll.setVisible (true);
+    Pattern pattern = lead;
+    const juce::Point<int> position (150, 200);
+    juce::Component* canvas = roll.getComponentAt (position);
+    const juce::KeyPress deleteKey (juce::KeyPress::deleteKey);
+    const auto notes = [&] { return pattern.getNoteList (pad.getId(), true, nullptr).getNotes(); };
+
+    SECTION ("Shift+letters choose the tool")
+    {
+        CHECK (roll.shortcutPressed (juce::KeyPress ('B', juce::ModifierKeys (juce::ModifierKeys::shiftModifier), 0)));
+        CHECK (roll.getEditTool() == EditTool::Paint);
+        CHECK (roll.shortcutPressed (juce::KeyPress ('P', juce::ModifierKeys (juce::ModifierKeys::shiftModifier), 0)));
+        CHECK (roll.getEditTool() == EditTool::Draw);
+    }
+    SECTION ("paint places a note at every step")
+    {
+        roll.setEditTool (EditTool::Paint);
+        const juce::Point<float> start = canvas->getLocalPoint (&roll, position).toFloat();
+        canvas->mouseDown (makeEvent (*canvas, start, start, kLeft));
+        for (float x = 0.0f; x <= 170.0f; x += 5.0f)
+        {
+            canvas->mouseDrag (makeEvent (*canvas, start.translated (x, 0.0f), start, kLeft));
+        }
+        canvas->mouseUp (makeEvent (*canvas, start.translated (170.0f, 0.0f), start, kLeft));
+        const std::vector<Note> painted = notes();
+        CHECK (painted.size() == 5);
+        for (const Note& note : painted)
+        {
+            CHECK (note.getStart() % kPpq == 0);
+        }
+        CHECK (ui.project->getUndoManager().undo());
+        CHECK (notes().empty());
+    }
+    SECTION ("erase deletes with a left click")
+    {
+        click (roll, position);
+        REQUIRE (notes().size() == 1);
+        roll.setEditTool (EditTool::Erase);
+        click (roll, position);
+        CHECK (notes().empty());
+    }
+    SECTION ("slice cuts notes along a line")
+    {
+        click (roll, position);
+        REQUIRE (notes().size() == 1);
+        roll.setEditTool (EditTool::Slice);
+        drag (roll, {167, 185}, {167, 215});
+        std::vector<Note> pieces = notes();
+        REQUIRE (pieces.size() == 2);
+        std::sort (pieces.begin(), pieces.end(), [] (const Note& a, const Note& b) { return a.getStart() < b.getStart(); });
+        CHECK (pieces[0].getStart() + pieces[0].getLength() == pieces[1].getStart());
+        CHECK (pieces[1].getStart() % (kPpq / 4) == 0);
+        CHECK (ui.project->getUndoManager().undo());
+        CHECK (notes().size() == 1);
+    }
+    SECTION ("select draws a box and never adds notes")
+    {
+        click (roll, position);
+        click (roll, position.translated (120, 0));
+        roll.setEditTool (EditTool::Select);
+        click (roll, {400, 120});
+        CHECK (notes().size() == 2);
+        drag (roll, {140, 190}, {200, 210});
+        CHECK (canvas->keyPressed (deleteKey));
+        CHECK (notes().size() == 1);
+    }
+    SECTION ("Shift+drag copies notes")
+    {
+        click (roll, position);
+        const juce::ModifierKeys shift (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+        drag (roll, position.translated (5, 0), position.translated (5 + 84, 0), shift);
+        std::vector<Note> copies = notes();
+        REQUIRE (copies.size() == 2);
+        std::sort (copies.begin(), copies.end(), [] (const Note& a, const Note& b) { return a.getStart() < b.getStart(); });
+        CHECK (copies[1].getStart() == copies[0].getStart() + 2 * kPpq);
+        CHECK (ui.project->getUndoManager().undo());
+        CHECK (notes().size() == 1);
+    }
+    SECTION ("a double click on a key selects its notes")
+    {
+        click (roll, position);
+        click (roll, position.translated (120, 0));
+        click (roll, position.translated (60, -30));
+        const juce::Point<float> key = canvas->getLocalPoint (&roll, juce::Point<int> (30, 200)).toFloat();
+        canvas->mouseDoubleClick (makeEvent (*canvas, key, key, kLeft));
+        CHECK (canvas->keyPressed (deleteKey));
+        REQUIRE (notes().size() == 1);
+    }
+    SECTION ("a double click on another channel's note switches to it")
+    {
+        click (roll, position);
+        const Note own = notes().front();
+        const Channel other = ui.project->getChannels().front();
+        pattern.getNoteList (other.getId(), true, nullptr).addNote (own.getStart(), own.getLength(), own.getKey(), 0.8f, nullptr);
+        pattern.getNoteList (pad.getId(), false, nullptr).removeNote (own, nullptr);
+        const juce::Point<float> local = canvas->getLocalPoint (&roll, position.translated (8, 0)).toFloat();
+        canvas->mouseDoubleClick (makeEvent (*canvas, local, local, kLeft));
+        CHECK (ui.context.getSelectedChannel().getId() == other.getId());
+    }
+}

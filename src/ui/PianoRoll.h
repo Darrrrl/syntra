@@ -7,6 +7,17 @@
 namespace syntra
 {
 class PianoRollCanvas;
+
+/** What a left click in the piano roll does. */
+enum class EditTool
+{
+    Draw,
+    Paint,
+    Erase,
+    Slice,
+    Select
+};
+
 class NoteToolWindow;
 
 class PianoRoll final : public ModelView
@@ -27,6 +38,8 @@ public:
     /** Chooses the chord stamp (-1 = none, otherwise a notetools::Chord). */
     void setChord (int chord);
     void setLane (NoteLane lane);
+    void setEditTool (EditTool tool);
+    EditTool getEditTool() const;
     void toggleSlideMode();
 
     void paint (juce::Graphics& g) override;
@@ -35,6 +48,8 @@ public:
 private:
     void modelChanged() override;
     std::vector<Channel> getListedChannels() const;
+    void showEditTool (EditTool tool);
+    void showEditTools();
 
     juce::ComboBox channelBox;
     juce::ComboBox snapBox;
@@ -42,6 +57,7 @@ private:
     juce::ComboBox rootBox;
     juce::ComboBox chordBox;
     IconButton slideButton;
+    IconButton editToolButton{Icon::Pencil, {}};
     juce::TextButton toolsButton{TRANS ("Tools")};
     std::unique_ptr<PianoRollCanvas> canvas;
 };
