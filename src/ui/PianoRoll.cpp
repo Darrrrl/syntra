@@ -155,6 +155,11 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& event) override
     {
+        if (loopBar.toggleStartPoint (event, getRulerArea()))
+        {
+            repaint();
+            return;
+        }
         if (isOverVelocityEdge (event.position))
         {
             setVelocityHeight (kVelocityHeight);
@@ -1599,7 +1604,7 @@ PianoRoll::PianoRoll (UiContext& c)
     channelBox.setTooltip (TRANS ("Channel to edit"));
     channelBox.onChange = [this]
     {
-        const std::vector<Channel> channels = context.project.getChannels();
+        const std::vector<Channel> channels = getListedChannels();
         const int index = channelBox.getSelectedItemIndex();
         if (juce::isPositiveAndBelow (index, static_cast<int> (channels.size())))
         {
@@ -1675,9 +1680,20 @@ void PianoRoll::resized()
     canvas->setBounds (area);
 }
 
+std::vector<Channel> PianoRoll::getListedChannels() const
+{
+    std::vector<Channel> channels = getPatternChannels (context.project, context.getSelectedPattern());
+    const Channel selected = context.getSelectedChannel();
+    if (selected.isValid() && std::find (channels.begin(), channels.end(), selected) == channels.end())
+    {
+        channels.push_back (selected);
+    }
+    return channels;
+}
+
 void PianoRoll::modelChanged()
 {
-    const std::vector<Channel> channels = context.project.getChannels();
+    const std::vector<Channel> channels = getListedChannels();
     const Channel selected = context.getSelectedChannel();
     channelBox.clear (juce::dontSendNotification);
     int id = 1;

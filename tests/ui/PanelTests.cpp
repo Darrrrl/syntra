@@ -11,6 +11,7 @@
 #include "ui/DockLayout.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/MainComponent.h"
+#include "ui/ObjectActions.h"
 #include "ui/PanGesture.h"
 #include "ui/PatternProperties.h"
 #include "ui/PianoRoll.h"
@@ -121,8 +122,8 @@ TEST_CASE ("The piano roll adds, moves and deletes notes", "[ui][pianoroll]")
     UiFixture ui;
     const Channel pad = ui.project->getChannels().back();
     const Pattern lead = ui.project->getPatterns().back();
-    ui.context.selectChannel (pad.getId());
     ui.context.selectPattern (lead.getId());
+    ui.context.selectChannel (pad.getId());
     PianoRoll roll (ui.context);
     roll.setSize (640, 460);
     REQUIRE (countNotes (lead, pad) == 0);
@@ -460,6 +461,89 @@ TEST_CASE ("Pulling the line in the channel rack changes the pattern length", "[
     CHECK (drums.getLengthTicks() == bar - kStepTicks * 2);
 }
 
+TEST_CASE ("Every pattern has its own channels", "[ui][rack][patterns]")
+{
+    registerInstrumentBuiltins();
+    UiFixture ui;
+    const std::vector<Pattern> patterns = ui.project->getPatterns();
+    const std::vector<Channel> channels = ui.project->getChannels();
+    const Pattern drums = patterns[0];
+    const Pattern bass = patterns[1];
+    const auto count = [&ui] (const Pattern& pattern) { return getPatternChannels (*ui.project, pattern).size(); };
+    REQUIRE (count (drums) == 4);
+    REQUIRE (count (bass) == 1);
+
+    SECTION ("a new instrument only joins the open pattern")
+    {
+        addAssetChannel (ui.context, {Asset::Kind::Sound, "/missing/Snare.wav", "Snare"}, ui.context.beginEdit ("Add"));
+        CHECK (count (drums) == 5);
+        CHECK (count (bass) == 1);
+    }
+    SECTION ("opening a pattern selects one of its channels")
+    {
+        ui.context.selectPattern (bass.getId());
+        CHECK (ui.context.getSelectedChannel() == channels[4]);
+    }
+    SECTION ("removing keeps the channel in other patterns and deletes it with the last one")
+    {
+        const juce::String kick = channels[0].getId();
+        addToPattern (bass, kick, nullptr);
+        removeChannelFromPattern (ui.context, kick);
+        CHECK_FALSE (isInPattern (drums, kick));
+        CHECK (ui.project->findChannel (kick).isValid());
+        CHECK (ui.project->getUndoManager().undo());
+        CHECK (countNotes (drums, channels[0]) > 0);
+
+        removeChannelFromPattern (ui.context, channels[1].getId());
+        CHECK_FALSE (ui.project->findChannel (channels[1].getId()).isValid());
+    }
+    SECTION ("channels keep their order among the shown ones")
+    {
+        addToPattern (bass, channels[0].getId(), nullptr);
+        addToPattern (bass, channels[7].getId(), nullptr);
+        placeChannel (*ui.project, bass, channels[7], 0, nullptr);
+        std::vector<Channel> shown = getPatternChannels (*ui.project, bass);
+        CHECK (shown.front() == channels[7]);
+        placeChannel (*ui.project, bass, channels[7], 3, nullptr);
+        shown = getPatternChannels (*ui.project, bass);
+        CHECK (shown.back() == channels[7]);
+        CHECK (shown.front() == channels[0]);
+    }
+}
+
+TEST_CASE ("Instruments can be dropped on the pattern list without opening the pattern", "[ui][playlist][patterns]")
+{
+    registerInstrumentBuiltins();
+    UiFixture ui;
+    PlaylistView playlist (ui.context);
+    playlist.setSize (760, 460);
+    playlist.setVisible (true);
+    juce::Component* picker = playlist.getComponentAt (60, 60);
+    juce::DragAndDropTarget* target = dynamic_cast<juce::DragAndDropTarget*> (picker);
+    REQUIRE (target != nullptr);
+
+    const std::vector<Pattern> patterns = ui.project->getPatterns();
+    const Channel kick = ui.project->getChannels().front();
+    const Asset channel{Asset::Kind::Channel, kick.getId(), kick.getName()};
+    const Asset sound{Asset::Kind::Sound, "/missing/Snare.wav", "Snare"};
+    CHECK (target->isInterestedInDragSource ({channel.toDescription(), picker, {}}));
+    CHECK_FALSE (target->isInterestedInDragSource ({Asset{Asset::Kind::Effect, "x", "x"}.toDescription(), picker, {}}));
+
+    target->itemDropped ({channel.toDescription(), picker, {30, 60}});
+    CHECK (isInPattern (patterns[1], kick.getId()));
+    CHECK (countNotes (patterns[1], kick) == 0);
+    CHECK (ui.context.getSelectedPattern() == patterns[0]);
+
+    target->itemDropped ({sound.toDescription(), picker, {30, 60}});
+    CHECK (getPatternChannels (*ui.project, patterns[1]).size() == 3);
+    CHECK (getPatternChannels (*ui.project, patterns[0]).size() == 4);
+
+    target->itemDropped ({sound.toDescription(), picker, {30, 400}});
+    REQUIRE (ui.project->getPatterns().size() == patterns.size() + 1);
+    CHECK (ui.context.getSelectedPattern() == ui.project->getPatterns().back());
+    CHECK (getPatternChannels (*ui.project, ui.context.getSelectedPattern()).size() == 1);
+}
+
 TEST_CASE ("Sounds dropped between two channels are inserted there", "[ui][rack]")
 {
     registerInstrumentBuiltins();
@@ -765,8 +849,8 @@ TEST_CASE ("Ctrl+click selects several notes and an empty spot clears the select
     UiFixture ui;
     const Channel pad = ui.project->getChannels().back();
     const Pattern lead = ui.project->getPatterns().back();
-    ui.context.selectChannel (pad.getId());
     ui.context.selectPattern (lead.getId());
+    ui.context.selectChannel (pad.getId());
     PianoRoll roll (ui.context);
     roll.setSize (640, 460);
     const juce::ModifierKeys ctrl (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::ctrlModifier |
@@ -852,8 +936,8 @@ TEST_CASE ("Arrow keys work in every panel", "[ui][shortcuts]")
     SECTION ("piano roll")
     {
         const Channel pad = ui.project->getChannels().back();
-        ui.context.selectChannel (pad.getId());
         ui.context.selectPattern (ui.project->getPatterns().back().getId());
+        ui.context.selectChannel (pad.getId());
         PianoRoll roll (ui.context);
         roll.setSize (640, 460);
         click (roll, {150, 200});
@@ -1564,6 +1648,137 @@ TEST_CASE ("Pause keeps the position and stop returns to the loop", "[ui][transp
     ui.context.setLoop (ui.engine->getTransportState().mode, {960, 1920});
     ui.context.rewind();
     CHECK (ui.engine->getTransportState().tick == 960);
+}
+
+TEST_CASE ("Recording does not loop and the pattern grows with the take", "[ui][recording]")
+{
+    UiFixture ui;
+    const juce::int64 bar = kPpq * 4;
+    Pattern drums = ui.project->getPatterns().front();
+    const juce::String kick = ui.project->getChannels().front().getId();
+    REQUIRE (drums.getLengthTicks() == bar);
+    RecordingOptions options;
+    options.countInBars = 0;
+    ui.context.recording.setOptions (options);
+    ui.context.setPlayMode (PlayMode::Pattern);
+    ui.context.selectPattern (drums.getId());
+    ui.context.setLoop (PlayMode::Pattern, {0, kPpq * 2});
+    ui.context.toggleRecording();
+    CHECK (ui.engine->getTransportState().loopEnd > bar * 1000);
+
+    ui.context.togglePlay();
+    ui.engine->setPositionTicks (bar - 10);
+    ui.context.recording.update();
+    CHECK (drums.getLengthTicks() == bar * 2);
+    ui.engine->setPositionTicks (bar * 2 - 10);
+    ui.context.recording.update();
+    CHECK (drums.getLengthTicks() == bar * 3);
+
+    SECTION ("the length fits the recorded notes")
+    {
+        ui.engine->setPositionTicks (bar + kPpq);
+        ui.context.performNote (kick, 64, 0.8f, true);
+        ui.engine->setPositionTicks (bar + kPpq * 2);
+        ui.context.performNote (kick, 64, 0.0f, false);
+        ui.context.togglePlay();
+        juce::Thread::sleep (300);
+        ui.context.recording.update();
+        CHECK (drums.getLengthTicks() == bar * 2);
+        CHECK (ui.project->getUndoManager().undo());
+        CHECK (drums.getLengthTicks() == bar);
+    }
+    SECTION ("an empty take leaves the pattern as it was")
+    {
+        ui.context.togglePlay();
+        juce::Thread::sleep (300);
+        ui.context.recording.update();
+        CHECK (drums.getLengthTicks() == bar);
+    }
+    SECTION ("a length chosen while recording stays")
+    {
+        drums.setLengthTicks (bar * 5, nullptr);
+        ui.context.togglePlay();
+        juce::Thread::sleep (300);
+        ui.context.recording.update();
+        CHECK (drums.getLengthTicks() == bar * 5);
+    }
+
+    ui.context.toggleRecording();
+    CHECK (ui.engine->getTransportState().loopEnd == kPpq * 2);
+}
+
+TEST_CASE ("Playback returns to the start point and can be restarted", "[ui][transport]")
+{
+    UiFixture ui;
+    MainComponent main (*ui.project, *ui.engine);
+    main.setSize (1400, 900);
+    UiContext& context = ui.context;
+    const juce::int64 bar = kPpq * 4;
+    const auto tick = [&ui] { return ui.engine->getTransportState().tick; };
+    const juce::KeyPress restart ('r', juce::ModifierKeys(), 'r');
+    context.setPlayMode (PlayMode::Song);
+    CHECK_FALSE (main.keyPressed (restart));
+
+    context.setStartPoint (PlayMode::Song, bar * 3);
+    CHECK (context.getStartPoint (PlayMode::Pattern) == 0);
+    context.togglePlay();
+    ui.engine->setPositionTicks (bar * 6);
+    context.togglePlay();
+    CHECK (tick() == bar * 3);
+    context.togglePause();
+    ui.engine->setPositionTicks (bar * 6);
+    context.togglePause();
+    CHECK (tick() == bar * 3);
+    CHECK_FALSE (ui.engine->getTransportState().playing);
+
+    context.togglePlay();
+    ui.engine->setPositionTicks (bar * 6);
+    CHECK (main.keyPressed (restart));
+    CHECK (ui.engine->getTransportState().playing);
+    CHECK (tick() < bar * 4);
+    context.rewind();
+    CHECK (tick() == bar * 3);
+    context.rewind();
+    CHECK (tick() == 0);
+
+    RecordingOptions options;
+    options.countInBars = 1;
+    context.recording.setOptions (options);
+    context.toggleRecording();
+    context.togglePlay();
+    context.recording.finishCountIn();
+    ui.engine->setPositionTicks (bar * 6);
+    CHECK (context.restart());
+    CHECK (context.recording.isCountingIn());
+    CHECK (tick() == bar * 3);
+    context.stop();
+    context.toggleRecording();
+}
+
+TEST_CASE ("A double click on the timeline places and removes the start point", "[ui][transport]")
+{
+    UiFixture ui;
+    PianoRoll roll (ui.context);
+    roll.setSize (900, 460);
+    const juce::Point<int> ruler (62, 46);
+    const auto doubleClick = [&roll] (juce::Point<int> position)
+    {
+        juce::Component* target = roll.getComponentAt (position);
+        const juce::Point<float> local = target->getLocalPoint (&roll, position).toFloat();
+        target->mouseDoubleClick (makeEvent (*target, local, local, kLeft));
+    };
+    const auto point = [&ui] { return ui.context.getStartPoint (PlayMode::Pattern); };
+
+    roll.setVisible (true);
+    doubleClick (ruler.translated (84, 0));
+    CHECK (point() == kPpq * 2);
+    doubleClick (ruler.translated (42, 0));
+    CHECK (point() == kPpq);
+    doubleClick (ruler.translated (43, 0));
+    CHECK (point() == 0);
+    doubleClick (ruler.translated (84, 0));
+    click (roll, ruler.translated (20, 0), kRight);
+    CHECK (point() == 0);
 }
 
 TEST_CASE ("Recording can silence the other channels and restores them", "[ui][recording]")
