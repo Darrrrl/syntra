@@ -118,9 +118,53 @@ juce::File getCollectedSamplesFolder (const juce::File& projectFile)
         .getChildFile (name);
 }
 
-juce::Result saveProject (Project& project, const juce::File& file, EngineFacade* engine)
+namespace
 {
-    return saveProject (project, file, engine, SaveOptions{});
+    juce::Result writeArchive (const juce::String& xml, const juce::StringArray& sounds, const juce::File& file, SoundStorage storage)
+    {
+        juce::TemporaryFile temp (file);
+        {
+            juce::FileOutputStream out (temp.getFile());
+            if (!out.openedOk())
+                return juce::Result::fail ("Could not write " + temp.getFile().getFullPathName());
+
+            juce::ZipFile::Builder zip;
+            zip.addEntry (std::make_unique<juce::MemoryInputStream> (xml.toRawUTF8(), xml.getNumBytesAsUTF8(), true), 9, "project.xml",
+                          juce::Time::getCurrentTime());
+            addSounds (zip, sounds, file, storage == SoundStorage::InSong);
+            if (!zip.writeToStream (out, nullptr))
+                return juce::Result::fail ("Could not write the project archive");
+            out.flush();
+            if (out.getStatus().failed())
+                return out.getStatus();
+        }
+
+        if (!temp.overwriteTargetFileWithTemporary())
+            return juce::Result::fail ("Could not replace " + file.getFullPathName());
+        return juce::Result::ok();
+    }
+} // namespace
+
+juce::Result saveProject (Project& project, const juce::File& file, EngineFacade* engine, SoundStorage storage)
+{
+    if (file.hasFileExtension ("flp"))
+        return juce::Result::fail ("SYNTRA does not write FL Studio projects; save as .snt instead");
+    if (engine != nullptr)
+        storeProcessorStates (project, *engine);
+
+    const auto xml = project.toXmlString();
+    if (xml.isEmpty())
+        return juce::Result::fail ("Could not serialise the project");
+
+    if (!file.getParentDirectory().createDirectory())
+        return juce::Result::fail ("Could not create folder " + file.getParentDirectory().getFullPathName());
+
+    const juce::StringArray sounds = findSoundPaths (project);
+    const juce::Result written = writeArchive (xml, sounds, file, storage);
+    if (written.wasOk() || sounds.isEmpty() || storage == SoundStorage::LinksOnly)
+        return written;
+
+    return writeArchive (xml, {}, file, SoundStorage::LinksOnly);
 }
 
 juce::Result saveProject (Project& project, const juce::File& file, EngineFacade* engine, const SaveOptions& options, SaveReport* report)
@@ -199,7 +243,7 @@ juce::Result saveProject (Project& project, const juce::File& file, EngineFacade
     return juce::Result::ok();
 }
 
-std::unique_ptr<Project> loadProject (const juce::File& file, juce::String& error)
+std::unique_ptr<Project> loadProject (const juce::File& file, juce::String& error, const SoundFinder& findMoved)
 {
     if (!file.existsAsFile())
     {
@@ -223,7 +267,8 @@ std::unique_ptr<Project> loadProject (const juce::File& file, juce::String& erro
     juce::File unpacked; // collected samples, unpacked
     if (zip.getNumEntries() > 0)
     {
-        for (int i = 0; i < zip.getNumEntries(); ++i)
+        const bool isCollected = zip.getEntry ("samples/index.xml") == nullptr;
+        for (int i = 0; isCollected && i < zip.getNumEntries(); ++i)
         {
             const auto* sample = zip.getEntry (i);
             if (!sample->filename.startsWith (kSamplesFolder) || sample->filename.endsWithChar ('/'))
@@ -260,10 +305,11 @@ std::unique_ptr<Project> loadProject (const juce::File& file, juce::String& erro
         xml = file.loadFileAsString(); // plain XML
     }
 
-    auto project = Project::fromXmlString (xml, error);
+    std::unique_ptr<Project> project = Project::fromXmlString (xml, error);
     if (project == nullptr)
         return nullptr;
 
+    restoreSounds (*project, zip, findMoved);
     // samples: collected ones from the unpacked folder; missing ones next to the project (it may have been moved)
     const auto folder = file.getParentDirectory();
     forEachSamplePath (project->getState(),
@@ -323,7 +369,7 @@ juce::File Autosaver::saveIfNeeded()
     if (!dirty)
         return {};
     const auto file = getAutosaveFile();
-    const auto result = saveProject (project, file, engine);
+    const auto result = saveProject (project, file, engine, SoundStorage::LinksOnly);
     if (result.failed())
     {
         DBG ("Autosave failed: " << result.getErrorMessage());

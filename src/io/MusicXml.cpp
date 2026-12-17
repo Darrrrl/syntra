@@ -148,6 +148,26 @@ namespace
             return "percussion";
         return "treble";
     }
+
+    juce::Result writeCompressedScore (const juce::String& score, const juce::File& file)
+    {
+        const juce::String container = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<container><rootfiles>"
+                                       "<rootfile full-path=\"score.musicxml\" media-type=\"application/vnd.recordare.musicxml+xml\"/>"
+                                       "</rootfiles></container>\n";
+        juce::ZipFile::Builder zip;
+        for (const std::pair<juce::String, juce::String>& entry :
+             {std::pair<juce::String, juce::String>{"META-INF/container.xml", container}, {"score.musicxml", score}})
+        {
+            zip.addEntry (std::make_unique<juce::MemoryInputStream> (entry.second.toRawUTF8(), entry.second.getNumBytesAsUTF8(), true), 9,
+                          entry.first, juce::Time::getCurrentTime());
+        }
+
+        juce::MemoryOutputStream archive;
+        if (!zip.writeToStream (archive, nullptr) || !file.replaceWithData (archive.getData(), archive.getDataSize()))
+            return juce::Result::fail ("Could not write " + file.getFullPathName());
+
+        return juce::Result::ok();
+    }
 } // namespace
 
 juce::Result exportMusicXml (const Project& project, const MusicXmlExportOptions& options, const juce::File& file)
@@ -432,11 +452,19 @@ juce::Result exportMusicXml (const Project& project, const MusicXmlExportOptions
     if (partNumber == 0)
         return juce::Result::fail ("There are no notes to export");
 
+    return writeScore (score, file);
+}
+
+juce::Result writeScore (const juce::XmlElement& score, const juce::File& file)
+{
     juce::XmlElement::TextFormat format;
     format.dtd = "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" "
                  "\"http://www.musicxml.org/dtds/partwise.dtd\">";
     if (!file.getParentDirectory().createDirectory())
         return juce::Result::fail ("Could not create " + file.getParentDirectory().getFullPathName());
+    if (file.hasFileExtension ("mxl"))
+        return writeCompressedScore (score.toString (format), file);
+
     if (!score.writeTo (file, format))
         return juce::Result::fail ("Could not write " + file.getFullPathName());
     return juce::Result::ok();
@@ -493,6 +521,7 @@ namespace
         std::vector<PlainNote> notes;
         int fifths = 0;
         juce::String clef;
+        int instrument = kUnknownInstrument;
     };
 } // namespace
 
@@ -519,10 +548,18 @@ juce::Result importMusicXml (Project& project, const juce::File& file, const Mus
     MusicXmlImportResult r;
     std::map<juce::String, juce::String> partNames;
     std::map<juce::String, int> unpitchedKeys; // instrument id -> MIDI key (percussion)
+    std::map<juce::String, int> partInstruments;
     if (auto* partList = score->getChildByName ("part-list"))
         for (auto* sp : partList->getChildWithTagNameIterator ("score-part"))
         {
             partNames[sp->getStringAttribute ("id")] = sp->getChildElementAllSubText ("part-name", {}).trim();
+            if (const juce::XmlElement* midi = sp->getChildByName ("midi-instrument"); midi != nullptr)
+            {
+                const int program = midi->getChildElementAllSubText ("midi-program", "0").getIntValue() - 1;
+                const bool isDrumKit = midi->getChildElementAllSubText ("midi-channel", "0").getIntValue() == 10;
+                partInstruments[sp->getStringAttribute ("id")] =
+                    isDrumKit ? kFirstDrumKit + juce::jmax (0, program) : juce::jlimit (kUnknownInstrument, kFirstDrumKit - 1, program);
+            }
             for (auto* mi : sp->getChildWithTagNameIterator ("midi-instrument"))
                 if (auto* u = mi->getChildByName ("midi-unpitched"))
                     unpitchedKeys[mi->getStringAttribute ("id")] = u->getAllSubText().getIntValue() - 1;
@@ -538,6 +575,8 @@ juce::Result importMusicXml (Project& project, const juce::File& file, const Mus
     {
         ImportedPart ip;
         ip.name = partNames[part->getStringAttribute ("id")];
+        const std::map<juce::String, int>::const_iterator instrument = partInstruments.find (part->getStringAttribute ("id"));
+        ip.instrument = instrument != partInstruments.end() ? instrument->second : kUnknownInstrument;
         if (ip.name.isEmpty())
             ip.name = "Part " + juce::String ((int) parts.size() + 1);
 
@@ -691,6 +730,7 @@ juce::Result importMusicXml (Project& project, const juce::File& file, const Mus
             continue;
         auto ch = project.addChannel (ip.name, processorType, um);
         r.channelIds.add (ch.getId());
+        r.instruments.push_back (ip.instrument == kUnknownInstrument && ip.clef == "percussion" ? kFirstDrumKit : ip.instrument);
         auto list = pattern.getNoteList (ch.getId(), true, um);
         list.setKeySig (ip.fifths, um);
         if (ip.clef.isNotEmpty())

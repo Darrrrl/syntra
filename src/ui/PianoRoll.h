@@ -1,7 +1,10 @@
 #pragma once
 
 #include "ui/Controls.h"
+#include "ui/EditTools.h"
 #include "ui/Icons.h"
+
+#include <set>
 
 namespace syntra
 {
@@ -24,6 +27,12 @@ public:
     bool runTool (int tool);
     NoteToolWindow* getToolWindow() const;
     void toggleSlideMode();
+    void toggleMeetingPiano();
+    void followPlayback();
+    std::set<int> getPlayingKeys() const;
+    bool handleToolKey (const juce::KeyPress& key) override;
+    ToolStrip& getTools() { return tools; }
+    juce::Button& getTransposeButton() { return transposeButton; }
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -37,7 +46,10 @@ private:
     juce::ComboBox scaleBox;
     juce::ComboBox rootBox;
     IconButton slideButton;
-    juce::TextButton toolsButton{TRANS ("Tools")};
+    IconButton transposeButton;
+    ToolStrip tools;
+    IconButton noteToolsButton;
+    IconButton pianoButton;
     std::unique_ptr<PianoRollCanvas> canvas;
 };
 } // namespace syntra
