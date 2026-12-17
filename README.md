@@ -1,8 +1,19 @@
 # SYNTRA
 
-An FL Studio–style digital audio workstation (channel rack, patterns, playlist, mixer, piano roll, sheet-music mode) for Linux, Windows and macOS, with a built-in MCP server so AI assistants can work with the running app.
+An FL Studio–style digital audio workstation (channel rack, patterns, playlist, mixer, piano roll) for Linux, Windows and macOS, with a built-in MCP server so AI assistants can work with the running app.
 
-Status: early development. See [docs/PLAN.md](docs/PLAN.md) for the full plan and [docs/status/](docs/status/) for progress.
+Status: early development. Sheet music and menu entries for exporting and importing are still missing: use `syntra-cli` or an
+AI assistant (below) for those files. See [docs/PLAN.md](docs/PLAN.md) for the full plan and [docs/status/](docs/status/) for progress.
+
+## Download
+
+Get the newest version from the [releases page](https://github.com/Tobias2888/syntra/releases):
+
+- **Linux**: the `.AppImage` (make it executable, then start it), or on Arch the `PKGBUILD` (`makepkg -si` in its
+  folder). MP3 and M4A export need `ffmpeg` from your package manager.
+- **Windows**: the `-setup.exe`. It is not signed, so SmartScreen warns: "More info", then "Run anyway".
+- **macOS**: the `.dmg` (Intel build, runs through Rosetta on Apple Silicon). It is not signed by Apple; the README
+  inside explains how to open it.
 
 ## Connect an AI assistant (MCP)
 
