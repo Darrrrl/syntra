@@ -29,6 +29,8 @@ struct Asset
 };
 
 juce::File getSoundsFolder();
+juce::File prepareSoundFile (const juce::File& file, juce::String& error);
+juce::File resolveSound (UiContext& context, const juce::File& file);
 juce::String getSoundWildcard();
 std::vector<Asset> findSoundFiles (const juce::StringArray& paths);
 juce::Array<juce::File> loadUserFolders();

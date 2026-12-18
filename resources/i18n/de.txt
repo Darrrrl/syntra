@@ -102,6 +102,7 @@ countries: de at ch li lu
 "Fade out" = "Ausblenden"
 "Fade" = "Blende"
 "Favorites" = "Favoriten"
+"Could not read the audio track" = "Die Audiospur konnte nicht gelesen werden"
 "File not found" = "Datei nicht gefunden"
 "File" = "Datei"
 "Fill" = "Füllen"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/ApplicationMenu.h"
 #include "ui/CardGrid.h"
 #include "ui/CoverImage.h"
 #include "ui/Icons.h"
@@ -11,7 +12,7 @@
 
 namespace syntra
 {
-class StartPage final : public juce::Component, private juce::MenuBarModel, private juce::Timer
+class StartPage final : public juce::Component, private ApplicationMenu, private juce::Timer
 {
 public:
     explicit StartPage (juce::PropertiesFile& settings);
@@ -88,7 +89,6 @@ private:
     ProjectLibrary library;
     std::unique_ptr<ActionTile> newTile;
     std::unique_ptr<ActionTile> openTile;
-    juce::MenuBarComponent menuBar;
     juce::TextButton demoButton;
     juce::Component::SafePointer<SongTabs> songTabs;
     juce::Rectangle<int> pageArea;

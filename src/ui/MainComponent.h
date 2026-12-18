@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mcp/ToolRegistry.h"
+#include "ui/ApplicationMenu.h"
 #include "ui/BrowserPanel.h"
 #include "ui/EffectWindows.h"
 #include "ui/ExportView.h"
@@ -15,11 +16,9 @@
 
 namespace syntra
 {
-class MainComponent final : public juce::Component, public mcp::UiBridge, private juce::MenuBarModel
+class MainComponent final : public juce::Component, public mcp::UiBridge, private ApplicationMenu
 {
 public:
-    static constexpr int kMenuHeight = 36;
-
     MainComponent (Project& project, EngineFacade& engine);
     ~MainComponent() override;
 
@@ -101,7 +100,6 @@ private:
     void renameSelection();
 
     UiContext context;
-    juce::MenuBarComponent menuBar;
     Toolbar toolbar;
     Workspace workspace;
     EffectWindows effectWindows;

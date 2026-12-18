@@ -5,6 +5,7 @@
 #include "io/Flp.h"
 #include "io/MidiFile.h"
 #include "io/MusicXml.h"
+#include "ui/Assets.h"
 #include "ui/DemoProject.h"
 #include "ui/ExportView.h"
 #include "ui/InstrumentSounds.h"
@@ -187,12 +188,55 @@ TEST_CASE ("FL Studio songs open with a notice and missing sounds are named", "[
     CHECK (imported->getClips().size() > 10);
 }
 
+TEST_CASE ("Unreadable audio does not leave a broken clip or audio reference", "[ui][import]")
+{
+    const ImportExportFixture fixture;
+    auto song = createEmptyProject();
+    auto engine = createFakeEngine (song->getState());
+    MainComponent content (*song, *engine);
+    juce::String message;
+    content.fileActions.showMessage = [&message] (const juce::MessageBoxOptions& options, std::function<void (int)>)
+    { message = options.getMessage(); };
+
+    const auto file = fixture.getFile ("My recording.mp3");
+    content.importFile (file);
+    CHECK (message.contains (TRANS ("File not found")));
+    REQUIRE (file.replaceWithText ("invalid audio"));
+    content.importFile (file);
+    CHECK (message.contains (TRANS ("Could not read the audio track")));
+    CHECK (song->getClips().empty());
+    CHECK (song->getAudioFiles().empty());
+}
+
+#if JUCE_MAC
+TEST_CASE ("The macOS menu follows the active song and detaches on close", "[ui][menu]")
+{
+    const ImportExportFixture fixture;
+    auto song = createEmptyProject();
+    auto engine = createFakeEngine (song->getState());
+    SongTabs tabs;
+    {
+        MainComponent content (*song, *engine);
+        content.setSongTabs (tabs);
+        auto* menu = juce::MenuBarModel::getMacMainMenu();
+        REQUIRE (menu != nullptr);
+        CHECK (menu->getMenuBarNames().contains (TRANS ("File")));
+        CHECK (tabs.getY() == 0);
+    }
+    CHECK (juce::MenuBarModel::getMacMainMenu() == nullptr);
+}
+#endif
+
 TEST_CASE ("Only known files can be imported", "[ui][import]")
 {
     CHECK (findImportKind (juce::File ("/a/song.MID")) == ImportKind::Midi);
     CHECK (findImportKind (juce::File ("/a/song.mxl")) == ImportKind::SheetMusic);
     CHECK (findImportKind (juce::File ("/a/song.flp")) == ImportKind::FlStudio);
     CHECK (findImportKind (juce::File ("/a/song.wav")) == ImportKind::Sound);
+#if JUCE_MAC
+    CHECK (findImportKind (juce::File ("/a/My song.MP4")) == ImportKind::Sound);
+    CHECK (findSoundFiles ({"/a/My song.MP4", "/a/My song.MP3"}).size() == 2);
+#endif
     CHECK_FALSE (findImportKind (juce::File ("/a/song.txt")).has_value());
     CHECK_FALSE (isImportedSong (juce::File ("/a/song.wav")));
 }

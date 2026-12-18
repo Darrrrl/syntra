@@ -106,7 +106,12 @@ namespace
                 return;
 
             asset = Asset{Asset::Kind::Sound, file.getFullPathName(), file.getFileNameWithoutExtension()};
-            onSelect = [this] { context.playSound (file); };
+            onSelect = [this]
+            {
+                const auto sound = resolveSound (context, file);
+                if (sound != juce::File())
+                    context.playSound (sound);
+            };
             onOpen = [this] { addToRack (context, *asset); };
         }
 

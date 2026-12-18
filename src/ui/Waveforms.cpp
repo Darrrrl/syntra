@@ -45,7 +45,16 @@ Waveforms::Entry& Waveforms::getEntry (const juce::String& path)
     entry.thumbnail = std::make_unique<juce::AudioThumbnail> (kSamplesPerPoint, formats, cache);
     entry.thumbnail->addChangeListener (this);
     const bool exists = juce::File::isAbsolutePath (path) && juce::File (path).existsAsFile();
-    entry.missing = !exists || !entry.thumbnail->setSource (new juce::FileInputSource (juce::File (path)));
+    entry.missing = !exists;
+    if (exists)
+    {
+        const juce::File file (path);
+        // Use the same extension-aware reader as playback for compressed media.
+        if (file.hasFileExtension ("mp3;mp4;m4a"))
+            entry.thumbnail->setReader (formats.createReaderFor (file), juce::FileInputSource (file).hashCode());
+        else
+            entry.thumbnail->setSource (new juce::FileInputSource (file));
+    }
     return entry;
 }
 

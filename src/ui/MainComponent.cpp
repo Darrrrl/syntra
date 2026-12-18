@@ -88,7 +88,6 @@ namespace
 
 MainComponent::MainComponent (Project& project, EngineFacade& engine)
     : context (project, engine)
-    , menuBar (this)
     , toolbar (context)
     , workspace (context)
     , effectWindows (context, *this)
@@ -127,7 +126,7 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
     context.showPanel = [this] (PanelId id) { workspace.showPanel (id); };
     toolbar.onTogglePanel = [this] (PanelId id) { workspace.togglePanel (id); };
 
-    for (juce::Component* child : std::initializer_list<juce::Component*>{&menuBar, &toolbar, &workspace})
+    for (juce::Component* child : std::initializer_list<juce::Component*>{&toolbar, &workspace})
     {
         addAndMakeVisible (child);
     }
@@ -146,7 +145,6 @@ MainComponent::~MainComponent()
     {
         mcp::setUiBridge (nullptr);
     }
-    menuBar.setModel (nullptr);
 }
 
 juce::Image MainComponent::screenshot (const juce::String& panel)
@@ -179,7 +177,7 @@ void MainComponent::paint (juce::Graphics& g) { g.fillAll (findColour (themeBack
 void MainComponent::resized()
 {
     juce::Rectangle<int> area = getLocalBounds();
-    menuBar.setBounds (area.removeFromTop (kMenuHeight));
+    layoutMenu (*this, area);
     if (songTabs != nullptr && songTabs->getParentComponent() == this)
     {
         songTabs->setBounds (area.removeFromTop (SongTabs::kHeight));
@@ -190,6 +188,7 @@ void MainComponent::resized()
 
 void MainComponent::setSongTabs (SongTabs& tabs)
 {
+    activateMenu();
     songTabs = &tabs;
     addAndMakeVisible (tabs);
     resized();
@@ -492,7 +491,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         menu.addItem (menuRemoveCover, TRANS ("Remove cover image"), hasCover (context.project));
         menu.addSeparator();
         menu.addItem (createMenuItem (TRANS ("Close song"), "Ctrl+W").setID (menuCloseSong).setEnabled (fileActions.closeSong != nullptr));
+#if ! JUCE_MAC
         menu.addItem (menuQuit, TRANS ("Quit"));
+#endif
     }
     if (index == 1)
     {
@@ -739,8 +740,12 @@ void MainComponent::importFile (const juce::File& file)
 
 void MainComponent::importSound (const juce::File& file)
 {
-    const Asset asset{Asset::Kind::Sound, file.getFullPathName(), file.getFileNameWithoutExtension()};
-    const juce::Range<juce::int64> range (0, getSoundLength (context, file));
+    const auto sound = resolveSound (context, file);
+    if (sound == juce::File())
+        return;
+
+    const Asset asset{Asset::Kind::Sound, sound.getFullPathName(), sound.getFileNameWithoutExtension()};
+    const juce::Range<juce::int64> range (0, getSoundLength (context, sound));
     addAssetClip (context, asset, findFreeTrack (context.project, range), range.getStart(), context.beginEdit (TRANS ("Import")));
     workspace.showPanel (PanelId::Playlist);
 }

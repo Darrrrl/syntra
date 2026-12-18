@@ -1,7 +1,6 @@
 #include "ui/StartPage.h"
 
 #include "ui/Controls.h"
-#include "ui/MainComponent.h"
 #include "ui/NameText.h"
 #include "ui/ObjectActions.h"
 #include "ui/Theme.h"
@@ -89,7 +88,6 @@ StartPage::StartPage (juce::PropertiesFile& settings)
     : library (settings)
     , newTile (std::make_unique<ActionTile> (Icon::Plus, TRANS ("New song"), "Ctrl+N"))
     , openTile (std::make_unique<ActionTile> (Icon::Folder, TRANS ("Open song"), "Ctrl+O"))
-    , menuBar (this)
     , demoButton (TRANS ("Demo project"))
     , recentTab (std::make_unique<TabButton> (TRANS ("Recent")))
     , groupsTab (std::make_unique<TabButton> (TRANS ("Groups")))
@@ -110,7 +108,7 @@ StartPage::StartPage (juce::PropertiesFile& settings)
     viewport.setViewedComponent (&grid, false);
     viewport.setScrollBarsShown (true, false);
     viewport.setWantsKeyboardFocus (false);
-    for (juce::Component* child : std::initializer_list<juce::Component*>{&menuBar, newTile.get(), openTile.get(), &demoButton, &viewport,
+    for (juce::Component* child : std::initializer_list<juce::Component*>{newTile.get(), openTile.get(), &demoButton, &viewport,
                                                                            recentTab.get(), groupsTab.get()})
     {
         addAndMakeVisible (child);
@@ -130,13 +128,13 @@ StartPage::StartPage (juce::PropertiesFile& settings)
 
 StartPage::~StartPage()
 {
-    menuBar.setModel (nullptr);
     stopTimer();
     loader.removeAllJobs (true, -1);
 }
 
 void StartPage::setSongTabs (SongTabs& tabs)
 {
+    activateMenu();
     songTabs = &tabs;
     addAndMakeVisible (tabs);
     resized();
@@ -658,7 +656,7 @@ void StartPage::paint (juce::Graphics& g)
 void StartPage::resized()
 {
     juce::Rectangle<int> area = getLocalBounds();
-    menuBar.setBounds (area.removeFromTop (MainComponent::kMenuHeight));
+    layoutMenu (*this, area);
     if (songTabs != nullptr && songTabs->getParentComponent() == this)
     {
         songTabs->setBounds (area.removeFromTop (SongTabs::kHeight));
@@ -701,8 +699,10 @@ juce::PopupMenu StartPage::getMenuForIndex (int index, const juce::String&)
                          createRecentMenu (shownRecents, [this] (const juce::File& file) { openProject (file.getFullPathName()); }),
                          !shownRecents.isEmpty());
         menu.addItem (TRANS ("Open demo project"), onDemo);
+#if ! JUCE_MAC
         menu.addSeparator();
         menu.addItem (TRANS ("Quit"), [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); });
+#endif
         return menu;
     }
     if (index == 3)

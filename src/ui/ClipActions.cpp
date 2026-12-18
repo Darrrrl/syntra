@@ -258,7 +258,17 @@ double getSoundSeconds (const juce::File& file)
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    return reader != nullptr && reader->sampleRate > 0.0 ? static_cast<double> (reader->lengthInSamples) / reader->sampleRate : 0.0;
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0 || reader->numChannels == 0)
+        return 0.0;
+
+    // Some containers expose a duration even when there is no decodable audio.
+    if (file.hasFileExtension ("mp3;mp4;m4a"))
+    {
+        juce::AudioBuffer<float> probe (2, 1024);
+        if (!reader->read (&probe, 0, static_cast<int> (juce::jmin<juce::int64> (1024, reader->lengthInSamples)), 0, true, true))
+            return 0.0;
+    }
+    return static_cast<double> (reader->lengthInSamples) / reader->sampleRate;
 }
 
 juce::int64 secondsToTicks (double seconds, double bpm) { return std::llround (seconds * bpm / 60.0 * kPpq); }

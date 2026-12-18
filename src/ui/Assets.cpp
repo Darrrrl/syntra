@@ -6,11 +6,14 @@
 #include "engine/TestToneInstrument.h"
 #include "instruments/SampledInstrument.h"
 #include "instruments/Sampler.h"
+#include "io/Export.h"
+#include "io/SongSounds.h"
 #include "ui/ChannelActions.h"
 #include "ui/ClipActions.h"
 #include "ui/InstrumentSounds.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_cryptography/juce_cryptography.h>
 
 namespace syntra
 {
@@ -41,6 +44,40 @@ namespace
         juce::ignoreUnused (saved);
     }
 
+#if JUCE_MAC
+    // Keep a stable WAV for the sampler, waveform and saved projects when Core Audio
+    // cannot read the container. Never overwrite the original media.
+    juce::File extractAudio (const juce::File& source)
+    {
+        const auto ffmpeg = io::findFfmpeg();
+        if (!ffmpeg.existsAsFile())
+            return {};
+
+        const auto folder = io::getSoundFolder().getChildFile ("Imported").getChildFile (juce::MD5 (source).toHexString());
+        const auto target = folder.getChildFile (source.getFileNameWithoutExtension() + ".wav");
+        if (target.existsAsFile() && getSoundSeconds (target) > 0.0)
+            return target;
+        if (folder.createDirectory().failed())
+            return {};
+
+        juce::TemporaryFile temp (target);
+        juce::ChildProcess process;
+        const juce::StringArray args{ffmpeg.getFullPathName(), "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file",
+                                     "-format_whitelist", "mp3,mov", "-i", source.getFullPathName(), "-map", "0:a:0", "-ac", "2", "-c:a", "pcm_f32le",
+                                     "-f", "wav", temp.getFile().getFullPathName()};
+        if (!process.start (args, 0))
+            return {};
+        if (!process.waitForProcessToFinish (60000))
+        {
+            process.kill();
+            return {};
+        }
+        if (process.getExitCode() != 0 || getSoundSeconds (temp.getFile()) <= 0.0 || !temp.overwriteTargetFileWithTemporary())
+            return {};
+        return target;
+    }
+#endif
+
     juce::String getProcessorType (const Asset& asset)
     {
         if (InstrumentSound::fromValue (asset.value).has_value())
@@ -49,13 +86,19 @@ namespace
         return asset.kind == Asset::Kind::Sound ? makeBuiltinProcessorType (Sampler::kTypeId) : asset.value;
     }
 
-    juce::String getProcessorState (const Asset& asset)
+    juce::String getProcessorState (UiContext& context, const Asset& asset)
     {
         const std::optional<InstrumentSound> sound = InstrumentSound::fromValue (asset.value);
         if (sound.has_value())
             return SampledInstrument::createState (sound->bank, sound->program);
 
-        return asset.kind == Asset::Kind::Sound ? Sampler::createState (juce::File (asset.value)) : juce::String();
+        if (asset.kind != Asset::Kind::Sound)
+            return {};
+
+        juce::File file (asset.value);
+        if (file.hasFileExtension ("mp3;mp4;m4a"))
+            file = resolveSound (context, file);
+        return file == juce::File() ? juce::String() : Sampler::createState (file);
     }
 
     void offerSounds (UiContext& context, const Asset& asset)
@@ -71,8 +114,11 @@ namespace
         if (asset.kind == Asset::Kind::Channel)
             return context.project.findChannel (asset.value);
 
+        const auto state = getProcessorState (context, asset);
+        if (asset.kind == Asset::Kind::Sound && state.isEmpty())
+            return {};
         Channel channel = context.project.addChannel (asset.name, getProcessorType (asset), undo);
-        channel.setProcessorState (getProcessorState (asset), undo);
+        channel.setProcessorState (state, undo);
         offerSounds (context, asset);
         return channel;
     }
@@ -111,11 +157,49 @@ std::optional<Asset> Asset::fromDescription (const juce::var& description)
 
 juce::File getSoundsFolder() { return getDataFolder().getChildFile ("Sounds"); }
 
+juce::File prepareSoundFile (const juce::File& file, juce::String& error)
+{
+    const bool exists = file.existsAsFile();
+    if (exists && getSoundSeconds (file) > 0.0)
+        return file;
+#if JUCE_MAC
+    if (exists && file.hasFileExtension ("mp3;mp4;m4a"))
+    {
+        const auto wav = extractAudio (file);
+        if (wav != juce::File())
+            return wav;
+    }
+#endif
+    error = (exists ? TRANS ("Could not read the audio track") : TRANS ("File not found")) + "\n" + file.getFullPathName();
+    return {};
+}
+
+juce::File resolveSound (UiContext& context, const juce::File& file)
+{
+    juce::String error;
+    const auto sound = prepareSoundFile (file, error);
+    if (sound == juce::File() && context.showMessage != nullptr)
+    {
+        context.showMessage (juce::MessageBoxOptions()
+                                 .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                 .withTitle (TRANS ("Could not import the file"))
+                                 .withMessage (error)
+                                 .withButton (juce::MessageBoxButtonOptions (TRANS ("OK"), 0)),
+                             nullptr);
+    }
+    return sound;
+}
+
 juce::String getSoundWildcard()
 {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
-    return formats.getWildcardForAllFormats();
+    auto wildcard = formats.getWildcardForAllFormats();
+#if JUCE_MAC
+    if (!wildcard.containsIgnoreCase ("*.mp4"))
+        wildcard += ";*.mp4";
+#endif
+    return wildcard;
 }
 
 std::vector<Asset> findSoundFiles (const juce::StringArray& paths)
@@ -212,7 +296,9 @@ Pattern addAssetPattern (UiContext& context, const Asset& asset, juce::UndoManag
 void replaceChannelAsset (UiContext& context, Channel channel, const Asset& asset, juce::UndoManager* undo)
 {
     const bool sameType = channel.getProcessorType() == getProcessorType (asset);
-    const juce::String state = getProcessorState (asset);
+    const juce::String state = getProcessorState (context, asset);
+    if (asset.kind == Asset::Kind::Sound && state.isEmpty())
+        return;
     channel.setName (asset.name, undo);
     context.selectChannel (channel.getId());
     offerSounds (context, asset);
@@ -234,8 +320,10 @@ Clip addAssetClip (UiContext& context, const Asset& asset, int track, juce::int6
 {
     if (asset.kind == Asset::Kind::Sound)
     {
-        const AudioFile file = context.project.addAudioFile (asset.value, undo);
-        const juce::File sound (asset.value);
+        const auto sound = resolveSound (context, juce::File (asset.value));
+        if (sound == juce::File())
+            return {};
+        const AudioFile file = context.project.addAudioFile (sound.getFullPathName(), undo);
         const juce::Range<double> range = getImportedRange (getSoundInfo (context, sound));
         const double bpm = context.project.getBpm();
         const juce::int64 length = range.isEmpty() ? kStepTicks : juce::jmax ((juce::int64) 1, secondsToTicks (range.getLength(), bpm));

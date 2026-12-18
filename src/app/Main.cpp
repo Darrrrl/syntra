@@ -156,7 +156,7 @@ public:
         juce::StringArray projects;
         for (const juce::String& path : files)
         {
-            if (path.endsWithIgnoreCase (io::kProjectExtension) || isImportedSong (juce::File (path)))
+            if (path.endsWithIgnoreCase (io::kProjectExtension) || findImportKind (juce::File (path)).has_value())
             {
                 projects.add (path);
             }
@@ -357,7 +357,7 @@ public:
         mainWindow->focusContent();
         findPlugins();
 
-        if (file.hasFileExtension (io::kProjectExtension) || isImportedSong (file))
+        if (file.hasFileExtension (io::kProjectExtension) || findImportKind (file).has_value())
         {
             openProject (file);
         }
@@ -1045,7 +1045,7 @@ private:
     void chooseProject()
     {
         chooser =
-            std::make_unique<juce::FileChooser> (TRANS ("Open project"), getStartFolder(), getProjectWildcard() + ";" + getSongWildcard());
+            std::make_unique<juce::FileChooser> (TRANS ("Open project"), getStartFolder(), getProjectWildcard() + ";" + getImportWildcard());
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this] (const juce::FileChooser& result)
                               {
@@ -1071,7 +1071,7 @@ private:
 
     void openDroppedFile (const juce::File& file)
     {
-        if (isImportedSong (file) && activeId.has_value())
+        if (findImportKind (file).has_value() && activeId.has_value())
         {
             importInto (*activeId, file);
             return;
@@ -1110,6 +1110,17 @@ private:
 
     void openProject (const juce::File& file)
     {
+        if (findImportKind (file) == ImportKind::Sound)
+        {
+            juce::String error;
+            const auto sound = prepareSoundFile (file, error);
+            if (sound == juce::File())
+                showError (TRANS ("Could not import the file"), error);
+            else
+                addSong (createEmptyProject(), {}, true).content->importFile (sound);
+            return;
+        }
+
         if (isImportedSong (file))
         {
             openImported (file);
