@@ -1,3 +1,7 @@
+#if defined(__APPLE__)
+#include "ui/TrackpadDrums.h"
+#include "instruments/DrumSynth.h"
+#endif
 #include "content/StarterKit.h"
 #include "engine/Engine.h"
 #include "instruments/Instruments.h"
@@ -3348,3 +3352,39 @@ TEST_CASE ("The piano roll's tools change the selected notes or all notes", "[ui
     CHECK (ui.project->getUndoManager().undo());
     CHECK (note.getStart() == kPpq / 4 + 50);
 }
+
+#if JUCE_MAC
+TEST_CASE ("Trackpad corners map to four distinct pads with adjustable velocity", "[ui][trackpad]")
+{
+    CHECK (trackpad::zone (0.0, 1.0) == 0);
+    CHECK (trackpad::zone (1.0, 1.0) == 1);
+    CHECK (trackpad::zone (0.0, 0.0) == 2);
+    CHECK (trackpad::zone (1.0, 0.0) == 3);
+    CHECK (trackpad::velocity (0.0f, 1.0f) > 0.0f);
+    CHECK (trackpad::velocity (0.1f, 1.0f) < trackpad::velocity (0.7f, 1.0f));
+    CHECK (trackpad::velocity (0.2f, 2.0f) > trackpad::velocity (0.2f, 1.0f));
+    CHECK (trackpad::velocity (1.0f, 3.0f) == 1.0f);
+}
+
+TEST_CASE ("A trackpad kit adds four playable channels in one undo step", "[ui][trackpad]")
+{
+    registerInstrumentBuiltins();
+    UiFixture ui;
+    const auto count = ui.project->getChannels().size();
+    const auto kit = trackpad::addKit (ui.context);
+    CHECK (ui.project->getChannels().size() == count + 4);
+    std::set<juce::String> presets;
+    for (const auto& id : kit)
+    {
+        const auto channel = ui.project->findChannel (id);
+        REQUIRE (channel.isValid());
+        CHECK (isInPattern (ui.context.getSelectedPattern(), id));
+        DrumSynth drum;
+        REQUIRE (restoreProcessorState (drum, channel.getProcessorState()));
+        presets.insert (drum.getPresetName());
+    }
+    CHECK (presets.size() == 4);
+    REQUIRE (ui.project->getUndoManager().undo());
+    CHECK (ui.project->getChannels().size() == count);
+}
+#endif

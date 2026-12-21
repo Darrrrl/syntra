@@ -22,6 +22,9 @@ public:
 
     SongTabs();
 
+    void setWindowControlsWidth (int width);
+    std::function<void()> onBackgroundPress;
+
     std::function<void (int)> onSelect;
     std::function<void (int)> onClose;
     std::function<void (int, int)> onMove;
@@ -56,6 +59,7 @@ private:
     bool closeHovered = false;
     bool closePressed = false;
     bool dragging = false;
+    int windowControlsWidth = 0;
     int grabOffset = 0;
     int draggedX = 0;
     IconButton homeButton;

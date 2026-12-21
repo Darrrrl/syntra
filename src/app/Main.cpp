@@ -29,6 +29,10 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#if JUCE_MAC
+#include "app/MacTitleBar.h"
+#endif
+
 #include <cstdlib>
 #include <iostream>
 
@@ -557,6 +561,10 @@ private:
     {
         std::unique_ptr<SongShell> created = std::make_unique<SongShell> (settings->getProperties());
         shell = created.get();
+#if JUCE_MAC
+        shell->tabs.setWindowControlsWidth (integrateTitleBar (mainWindow->getPeer()->getNativeHandle()));
+        shell->tabs.onBackgroundPress = [this] { dragTitleBar (mainWindow->getPeer()->getNativeHandle()); };
+#endif
         songOpener.load = [this] (const juce::File& file) { return loadSong (file); };
         songOpener.finish = [this] (std::unique_ptr<Project> project, const juce::File& file) { addSong (std::move (project), file); };
         songOpener.showLoading = [this] (const juce::File& file, const juce::String& text) { showLoading (file, text); };

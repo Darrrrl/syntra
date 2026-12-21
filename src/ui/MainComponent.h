@@ -109,6 +109,9 @@ private:
     bool restartHeld = false;
     Preferences preferences;
     ExportChoices exportChoices;
+#if JUCE_MAC
+    std::unique_ptr<juce::DocumentWindow> drumWindow;
+#endif
     juce::Component::SafePointer<juce::DialogWindow> settingsWindow;
     juce::Component::SafePointer<juce::DialogWindow> exportWindow;
 };

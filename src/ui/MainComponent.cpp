@@ -13,6 +13,9 @@
 #include "ui/PlaylistView.h"
 #include "ui/ProjectLibrary.h"
 #include "ui/SettingsView.h"
+#if JUCE_MAC
+#include "ui/TrackpadDrums.h"
+#endif
 
 namespace syntra
 {
@@ -49,6 +52,7 @@ namespace
         menuPianoRoll,
         menuMixer,
         menuInstrument,
+        menuTrackpadDrums,
         menuResetLayout,
         menuSettings,
         menuAbout
@@ -139,6 +143,9 @@ MainComponent::MainComponent (Project& project, EngineFacade& engine)
 
 MainComponent::~MainComponent()
 {
+#if JUCE_MAC
+    drumWindow.reset();
+#endif
     exportWindow.deleteAndZero();
     settingsWindow.deleteAndZero();
     if (mcp::getUiBridge() == this)
@@ -205,6 +212,9 @@ void MainComponent::resume() { mcp::setUiBridge (this); }
 
 void MainComponent::suspend()
 {
+#if JUCE_MAC
+    drumWindow.reset();
+#endif
     settingsWindow.deleteAndZero();
     for (const std::pair<const int, juce::String>& held : heldKeys)
     {
@@ -521,6 +531,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         menu.addItem (menuMixer, TRANS ("Mixer"), true, workspace.isPanelOpen (PanelId::Mixer));
         menu.addItem (menuInstrument, TRANS ("Instrument"), true, workspace.isPanelOpen (PanelId::Instrument));
         menu.addSeparator();
+#if JUCE_MAC
+        menu.addItem (menuTrackpadDrums, TRANS ("Trackpad drums"), true, drumWindow != nullptr && drumWindow->isVisible());
+        menu.addSeparator();
+#endif
         menu.addItem (menuResetLayout, TRANS ("Reset layout"));
     }
     if (index == 3)
@@ -613,6 +627,14 @@ void MainComponent::menuItemSelected (int itemId, int)
     case menuInstrument:
         workspace.togglePanel (PanelId::Instrument);
         return;
+#if JUCE_MAC
+    case menuTrackpadDrums:
+        if (drumWindow == nullptr)
+            drumWindow = trackpad::createWindow (context, *this);
+        drumWindow->setVisible (true);
+        drumWindow->toFront (true);
+        return;
+#endif
     case menuResetLayout:
         workspace.resetLayout();
         return;

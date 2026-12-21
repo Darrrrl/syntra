@@ -464,12 +464,14 @@ TEST_CASE ("Song tabs shrink to fit and stay readable", "[ui][tabs]")
     const LookAndFeelScope look;
     SongTabs tabs;
     tabs.setSize (600, SongTabs::kHeight);
+    tabs.setWindowControlsWidth (84);
     std::vector<SongTabs::Item> items;
     for (int i = 0; i < 12; ++i)
     {
         items.push_back ({"Song " + juce::String (i), i % 2 == 0, {}});
     }
     tabs.setItems (items, 11);
+    CHECK (tabs.getTabArea (0).getX() >= 84);
     CHECK (tabs.getTabArea (11).getRight() <= tabs.getWidth());
     CHECK (tabs.getCloseArea (0).isEmpty());
     CHECK_FALSE (tabs.getCloseArea (11).isEmpty());

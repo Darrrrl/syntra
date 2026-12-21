@@ -200,6 +200,10 @@ juce_add_gui_app(syntra
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "SYNTRA needs microphone access to record audio.")
 target_sources(syntra PRIVATE app/Main.cpp)
+if(APPLE)
+    target_sources(syntra PRIVATE app/MacTitleBar.mm)
+    target_sources(syntra-ui PRIVATE ui/TrackpadDrums.mm)
+endif()
 target_link_libraries(syntra PRIVATE syntra-ui syntra-instruments syntra-core syntra-warnings)
 
 # ---- syntra-cli: headless renderer, MCP server (Session A) -----------------------------------

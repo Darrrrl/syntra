@@ -26,6 +26,13 @@ SongTabs::SongTabs() : homeButton (Icon::Home, TRANS ("Start page")), newButton 
     addAndMakeVisible (newButton);
 }
 
+void SongTabs::setWindowControlsWidth (int width)
+{
+    windowControlsWidth = width;
+    resized();
+    repaint();
+}
+
 void SongTabs::setItems (std::vector<Item> newItems, std::optional<int> activeIndex)
 {
     items = std::move (newItems);
@@ -43,14 +50,14 @@ void SongTabs::setItems (std::vector<Item> newItems, std::optional<int> activeIn
 
 int SongTabs::getTabWidth() const
 {
-    const int available = getWidth() - kHomeWidth - kNewWidth;
+    const int available = juce::jmax (0, getWidth() - windowControlsWidth - kHomeWidth - kNewWidth);
     return juce::jmin (kWidestTab, available / juce::jmax (1, static_cast<int> (items.size())));
 }
 
 juce::Rectangle<int> SongTabs::getTabArea (int index) const
 {
     const int width = getTabWidth();
-    return {kHomeWidth + index * width, 0, width, getHeight()};
+    return {windowControlsWidth + kHomeWidth + index * width, 0, width, getHeight()};
 }
 
 juce::Rectangle<int> SongTabs::getCloseArea (int index) const { return placeClose (index, getTabArea (index)); }
@@ -153,7 +160,7 @@ void SongTabs::paintTab (juce::Graphics& g, int i, juce::Rectangle<int> area) co
 
 void SongTabs::resized()
 {
-    homeButton.setBounds (juce::Rectangle<int> (0, 3, kHomeWidth, getHeight() - 3).reduced (6, 2));
+    homeButton.setBounds (juce::Rectangle<int> (windowControlsWidth, 3, kHomeWidth, getHeight() - 3).reduced (6, 2));
     newButton.setBounds (
         juce::Rectangle<int> (getTabArea (static_cast<int> (items.size())).getX(), 3, kNewWidth, getHeight() - 3).reduced (5));
 }
@@ -180,7 +187,11 @@ void SongTabs::mouseDown (const juce::MouseEvent& event)
 {
     pressed = findTab (event.getPosition());
     if (!pressed.has_value())
+    {
+        if (event.mods.isLeftButtonDown())
+            juce::NullCheckedInvocation::invoke (onBackgroundPress);
         return;
+    }
 
     grabOffset = event.x - getTabArea (*pressed).getX();
     closePressed = event.mods.isMiddleButtonDown() || getCloseArea (*pressed).contains (event.getPosition());
@@ -203,7 +214,7 @@ void SongTabs::mouseDrag (const juce::MouseEvent& event)
     const int width = getTabWidth();
     const int last = static_cast<int> (items.size()) - 1;
     draggedX = juce::jlimit (getTabArea (0).getX(), getTabArea (last).getX(), event.x - grabOffset);
-    const int target = juce::jlimit (0, last, (draggedX - kHomeWidth + width / 2) / juce::jmax (1, width));
+    const int target = juce::jlimit (0, last, (draggedX - getTabArea (0).getX() + width / 2) / juce::jmax (1, width));
     if (target != *pressed)
     {
         moveTab (*pressed, target);
